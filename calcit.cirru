@@ -778,7 +778,7 @@
                                       {} (:class-name style-delete-button) (:role |button)
                                         :on-click $ fn (e d!) (hint-fn Async)
                                           let
-                                              proceed? $ js/confirm "|Delete this archived session?"
+                                              proceed? $ contract/expect-bool |confirm $ js/confirm "|Delete this archived session?"
                                             when proceed? $ let
                                                 new-archives $ filter
                                                   let
@@ -918,7 +918,7 @@
                     comp-message-box
                       decode-map-as (>> states :message-box) (Map Tag Dynamic)
                       a $ {}
-                        :inner-text $ or (to-string model) |-
+                        :inner-text $ to-string model
                         :role |button
                         :aria-label $ str |model-picker: $ to-string model
                         :class-name $ str-spaced style-a-toggler
@@ -1147,7 +1147,7 @@
             let
                 history-items $ .foldl sessions 0 $ fn (acc session)
                   hint-fn $ Fn Number ChatSession $ -> Number
-                  + acc $ .len $ or (:messages session) ([])
+                  + acc $ .len $ :messages session
               div
                 {} $ :class-name $ str-spaced css/column css/gap8 style-sessions-list
                 show (> archived-count 0)
@@ -1233,7 +1233,8 @@
                         a $ {} (:class-name style-clear) (:inner-text "|Archive all") (:role |button) (:aria-label |sessions-archive-all)
                           :on-click $ fn (e d!) (hint-fn Async)
                             let
-                                proceed? $ js/confirm $ str "|Archive " (.len sessions) "| sessions and clear active view?"
+                                proceed? $ contract/expect-bool |confirm $ js/confirm
+                                  str "|Archive " (.len sessions) "| sessions and clear active view?"
                               when proceed? $ let
                                   archive-key $ :archive-key site
                                   raw $ let
@@ -1434,7 +1435,7 @@
           :schema $ quote $ Fn (-> String) (:features :js-ffi)
         'js-present-dynamic? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn js-present-dynamic? (value)
-            if (js/Boolean value) true false
+            contract/expect-bool |Boolean $ js/Boolean value
           :examples $ []
           :schema $ quote $ Fn T (-> Bool) (:generics T) (:features :js-ffi)
         'json-pattern? $ %{} 'CodeEntry (:doc |)
@@ -1671,13 +1672,13 @@
           :code $ quote $ defn save-current-session (store state)
             let
                 messages $ :messages state
-                model $ either (:model state) :gemini
+                model $ :model state
               if
                 > (.len messages) 0
                 let
                     new-session $ create-session messages model
                     updated-session $ assoc new-session :is-history? true
-                    sessions $ or (:sessions store) ([])
+                    sessions $ :sessions store
                   assoc store :sessions $ append sessions updated-session
                 , store
           :examples $ []
@@ -2275,7 +2276,9 @@
               js/window.addEventListener |dblclick $ fn (event) (.!preventDefault event)
               js/window.addEventListener |wheel
                 fn (event)
-                  if (.-ctrlKey event) (.!preventDefault event)
+                  if
+                    contract/expect-bool |ctrlKey $ js/Boolean $ .-ctrlKey event
+                    .!preventDefault event
                 js-object $ :passive false
               hydrate-storage-later! $ fn ()
                 js/window.addEventListener |beforeunload $ fn (event) (persist-storage!)
@@ -2335,7 +2338,7 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if
-              not $ if (js/Boolean build-errors) true false
+              not $ contract/expect-bool |build-errors $ js/Boolean build-errors
               do (remove-watch! *reel :changes) (remove-watch! *archived-sessions :changes) (remove-watch! *viewing-archive-session :changes) (clear-cache!)
                 add-watch! *reel :changes $ fn (reel prev) (render-app!)
                 add-watch! *archived-sessions :changes $ fn (s prev) (render-app!)
@@ -2392,6 +2395,7 @@
             js-ffi.shared :as ffi
             js-ffi.browser :as browser
             reel.typed :as typed
+            js-ffi.contract :as contract
     'app.schema $ %{} 'FileEntry
       :defs $ {}
         'ChatMessage $ %{} 'CodeEntry (:doc |)
