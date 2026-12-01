@@ -541,10 +541,7 @@
                   normalize-chat-state raw-chat-state
                 done? $ :done? state
                 messages $ :messages state
-                model $ if
-                  tag? $ :model state
-                  :model state
-                  , :gemini
+                model $ :model state
                 is-viewing-history? $ match current-session-id
                   (:none) false
                   (:some id)
@@ -620,22 +617,9 @@
                             , &unit
                         submit-message! cursor submit-state text search? think? model d!
                   , &unit
-                message-box-state $ let
-                    raw-message-box-state $ .unwrap-or
-                      &map:get (>> states :message-box) :data
-                      {} (:content |) (:search? false) (:think? false) (:focus-mode? false)
-                  if
-                    and (struct? raw-message-box-state) (&struct:matches? raw-message-box-state MessageBoxState)
-                    struct-match raw-message-box-state (MessageBoxState typed typed)
-                      _ other $ raise "|Expected MessageBoxState"
-                    decode-map-as
-                      if (struct? raw-message-box-state)
-                        if
-                          = (&struct:get-name raw-message-box-state) :MessageBoxState
-                          &struct:to-map raw-message-box-state
-                          raise "|Expected MessageBoxState"
-                        , raw-message-box-state
-                      , 'app.schema/MessageBoxState
+                message-box-state $ decode-message-box-state $ .unwrap-or
+                  &map:get (>> states :message-box) :data
+                  {} (:content |) (:search? false) (:think? false) (:focus-mode? false)
                 sessions-plugin $ use-drawer (>> states :sessions-modal)
                   {} (:title "|History Sessions")
                     :style $ {} (:min-width "||max(320px,30vw)\"") (:max-width |80vw)
@@ -672,7 +656,8 @@
                                 raw $ let
                                     host-value $ js-await $ db-get archive-key
                                   if
-                                    or (nil? host-value)
+                                    or
+                                      .none? $ nil->option host-value
                                       = (js/typeof host-value) |undefined
                                     , | $ contract/expect-string "|Archive storage value" host-value
                               if (blank? raw) (js/alert "|No archives found!")
@@ -1000,20 +985,8 @@
                   (:none) ([])
                 state $ match (get states :data)
                   (:none)
-                    %{} MessageBoxState (:content |) (:search? false) (:think? false) (:focus-mode? false)
-                  (:some raw-message-box-state)
-                    if
-                      and (struct? raw-message-box-state) (&struct:matches? raw-message-box-state MessageBoxState)
-                      struct-match raw-message-box-state (MessageBoxState typed typed)
-                        _ other $ raise "|Expected MessageBoxState"
-                      decode-map-as
-                        if (struct? raw-message-box-state)
-                          if
-                            = (&struct:get-name raw-message-box-state) :MessageBoxState
-                            &struct:to-map raw-message-box-state
-                            raise "|Expected MessageBoxState"
-                          , raw-message-box-state
-                        , 'app.schema/MessageBoxState
+                    MessageBoxState :content | :search? false :think? false :focus-mode? false
+                  (:some raw-message-box-state) (decode-message-box-state raw-message-box-state)
               [] (effect-focus) (on-fill cursor state on-submit)
                 div
                   {} $ :class-name $ str-spaced css/center style-message-box-panel
@@ -1240,7 +1213,8 @@
                                   raw $ let
                                       host-value $ js-await $ db-get archive-key
                                     if
-                                      or (nil? host-value)
+                                      or
+                                        .none? $ nil->option host-value
                                         = (js/typeof host-value) |undefined
                                       , | $ contract/expect-string "|Archive storage value" host-value
                                   old-archives $ if (blank? raw) (take sessions 0)
@@ -1293,7 +1267,9 @@
                 parts0 $ if (js-present-dynamic? content0) (contract/object-field "|GenAI stream" content0 |parts) js/undefined
                 part0 $ if (js-present-dynamic? parts0) (contract/object-field "|GenAI stream" parts0 |0) js/undefined
                 thought0 $ if (js-present-dynamic? part0) (contract/object-field "|GenAI stream" part0 |thought) js/undefined
-                thinking? $ if (bool? thought0) (contract/expect-bool "|GenAI thought" thought0) false
+                thinking? $ match (try-decode-map-as thought0 Bool)
+                  (:ok value) value
+                  (:err _) false
                 part-text $ if (js-present-dynamic? part0) (contract/object-field "|GenAI stream" part0 |text) js/undefined
                 chunk-text $ contract/object-field "|GenAI stream" chunk-data |text
                 primary-text $ if (js-present-dynamic? part-text) part-text chunk-text
@@ -1310,6 +1286,22 @@
               assert= |blocked $ :text decoded
               assert= false $ :thinking? decoded
           :schema $ quote $ Fn T (-> StreamChunk) (:generics T) (:features :js-ffi)
+        'decode-message-box-state $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-message-box-state (raw-message-box-state)
+            if
+              and (struct? raw-message-box-state) (&struct:matches? raw-message-box-state MessageBoxState)
+              struct-match raw-message-box-state (MessageBoxState typed typed)
+                _ other $ raise "|Expected MessageBoxState"
+              decode-map-as
+                if (struct? raw-message-box-state)
+                  if
+                    = (&struct:get-name raw-message-box-state) :MessageBoxState
+                    &struct:to-map raw-message-box-state
+                    raise "|Expected MessageBoxState"
+                  , raw-message-box-state
+                , 'app.schema/MessageBoxState
+          :examples $ []
+          :schema $ quote $ Fn Input (-> MessageBoxState) (:generics Input) (:open :decode)
         'download-sessions! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn download-sessions! (sessions)
             let
@@ -1570,7 +1562,7 @@
                             if (tag? model-value) model-value :gemini
                             , :thinking $ stream-text $ .unwrap-or (get data :thinking) |
           :examples $ []
-          :schema $ quote $ Fn T (-> ChatState) (:generics T) (:features :js-ffi)
+          :schema $ quote $ Fn T (-> ChatState) (:generics T) (:features :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-nil-fields)
             :code $ quote $ let
                 legacy $ normalize-chat-state $ {} (:answer nil) (:loading? false) (:done? true)
@@ -1685,7 +1677,9 @@
           :schema $ quote $ Fn Store ChatState (-> Store)
         'stream-text $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn stream-text (value)
-            if (string? value) value |
+            match (try-decode-map-as value String)
+              (:ok text) text
+              (:err _) |
           :examples $ []
           :schema $ quote $ Fn T (-> String) (:generics T) (:features :js-ffi)
           :tests $ []
@@ -2276,7 +2270,7 @@
               js/window.addEventListener |dblclick $ fn (event) (.!preventDefault event)
               js/window.addEventListener |wheel
                 fn (event)
-                  if
+                  when
                     contract/expect-bool |ctrlKey $ js/Boolean $ .-ctrlKey event
                     .!preventDefault event
                 js-object $ :passive false
@@ -2288,7 +2282,7 @@
                       visibility-state $ .unwrap-or
                         js-nullish->option $ .-visibilityState document
                         , |
-                    if (= |hidden visibility-state) (persist-storage!)
+                    when (= |hidden visibility-state) (persist-storage!)
                 , &unit
               if config/chrome-extension? $ listen-extension!
               sync-gemini-key!
@@ -2320,7 +2314,7 @@
                     , data
                 _ $ do (eprintln "|unknown op:" raw) (schema/DispatchOp :unhandled)
           :examples $ []
-          :schema $ quote $ Fn Input (-> schema/DispatchOp) (:generics Input) (:features :io)
+          :schema $ quote $ Fn Input (-> schema/DispatchOp) (:generics Input) (:features :io) (:open :decode)
         'on-control! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-control! (control) (dispatch! control)
           :examples $ []
@@ -2488,7 +2482,7 @@
               assert= store $ normalize-store empty-wire
         'normalize-chat-message $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-chat-message (raw)
-            hint-fn $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi)
+            hint-fn $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi) (:open :decode)
             if
               and (struct? raw) (&struct:matches? raw ChatMessage)
               struct-match raw
@@ -2513,10 +2507,10 @@
                     decode-map-as (assoc data :thinking normalized-thinking) 'app.schema/ChatMessage
                   raise "|Expected chat message map"
           :examples $ []
-          :schema $ quote $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi)
+          :schema $ quote $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi) (:open :decode)
         'normalize-chat-session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-chat-session (raw)
-            hint-fn $ Fn T (-> ChatSession) (:generics T) (:features :js-ffi)
+            hint-fn $ Fn T (-> ChatSession) (:generics T) (:features :js-ffi) (:open :decode)
             if
               and (struct? raw) (&struct:matches? raw ChatSession)
               struct-match raw
@@ -2550,7 +2544,7 @@
                     ChatSession :id (:id base) :created-at (:created-at base) :messages messages :model (:model base) :preview (:preview base) :is-history? $ :is-history? base
                   raise "|Expected chat session map"
           :examples $ []
-          :schema $ quote $ Fn T (-> ChatSession) (:generics T) (:features :js-ffi)
+          :schema $ quote $ Fn T (-> ChatSession) (:generics T) (:features :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |accepts-typed-and-map)
             :code $ quote $ let
                 typed $ ChatSession :id |typed :created-at 1 :messages ([]) :model :gemini :preview |Typed :is-history? true
@@ -2566,7 +2560,7 @@
             :tags $ #{} :regression :unit
         'normalize-store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-store (raw)
-            hint-fn $ Fn T (-> Store) (:generics T) (:features :js-ffi)
+            hint-fn $ Fn T (-> Store) (:generics T) (:features :js-ffi) (:open :decode)
             if
               and (struct? raw)
                 match (struct-definition raw)
@@ -2615,7 +2609,7 @@
                           true None
                 decode-map-as patched 'app.schema/Store
           :examples $ []
-          :schema $ quote $ Fn T (-> Store) (:generics T) (:features :js-ffi)
+          :schema $ quote $ Fn T (-> Store) (:generics T) (:features :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |migrates-legacy-message-thinking)
               :code $ quote $ let
@@ -2783,7 +2777,7 @@
                     assoc :current-session-id None
                 _ store
           :examples $ []
-          :schema $ quote $ Fn Store app.schema/DispatchOp String Number (-> Store)
+          :schema $ quote $ Fn Store app.schema/DispatchOp String Number (-> Store) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |mixed-cursor-latest-state-merge)
             :code $ quote $ let
                 cursor $ [] :panel |draft 7
