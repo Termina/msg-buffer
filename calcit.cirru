@@ -2278,7 +2278,7 @@
                 js/window.addEventListener |beforeunload $ fn (event) (persist-storage!)
                 js/window.addEventListener |visibilitychange $ fn (event)
                   let
-                      document $ unsafe-coerce js/document DocumentHost
+                      document $ js-cast js/document 'app.main/DocumentHost
                       visibility-state $ .unwrap-or
                         js-nullish->option $ .-visibilityState document
                         , |
