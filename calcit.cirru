@@ -2163,7 +2163,7 @@
                   on-disconnect $ .-onDisconnect port
                 when (js-present? on-disconnect)
                   let
-                      listener $ assert-type on-disconnect ChromeDisconnectEventHost
+                      listener $ js-cast on-disconnect 'ChromeDisconnectEventHost
                     listener .add-listener! $ fn (_port)
                       hint-fn $ Fn ChromePortHost $ -> Unit
                       println |Worker-disconnected-retrying
