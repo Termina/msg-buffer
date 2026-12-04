@@ -2156,7 +2156,7 @@
         'connect-to-worker! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn connect-to-worker! ()
             when config/chrome-extension? $ let
-                port $ unsafe-coerce
+                port $ js-cast
                   js/chrome.runtime.connect $ js-object $ :name |mySidepanel
                   , 'app.main/ChromePortHost
               let
