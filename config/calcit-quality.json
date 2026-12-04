@@ -19,9 +19,6 @@
     "app.comp.container/stream-text": {
       "schema-dynamic/js-ffi-non-host": 1
     },
-    "app.main/connect-to-worker!": {
-      "unsafe-coerce/explicit-unsafe": 1
-    },
     "app.main/listen-extension!": {
       "unsafe-coerce/explicit-unsafe": 1
     },
