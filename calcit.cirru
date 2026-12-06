@@ -149,14 +149,14 @@
               abort-previous! abort
             d! $ DispatchOp :change-model
             let
-                axios-module $ contract/expect-object "|Axios module" $ js-await (js/import |axios)
+                axios-module $ contract/expect-object "|Axios module" $ calcit.js/js-await (js/import |axios)
                 selected $ let
-                    selected0 $ js-await $ get-selected
+                    selected0 $ calcit.js/js-await $ get-selected
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到内容>"
                 content $ &str:replace prompt-text |{{selected}} selected
                 messages0 $ append-user-message (:messages state) content
                 messages1 $ upsert-assistant-message messages0 | |
-                result $ js-await $ axios-post axios-module (str |https://sa.chenyong.life/v1/messages)
+                result $ calcit.js/js-await $ axios-post axios-module (str |https://sa.chenyong.life/v1/messages)
                   js-object
                     :model $ .unwrap-or (get-env |claude-model) model
                     :max_tokens 1024
@@ -182,7 +182,7 @@
                   , 'app.comp.container/ByteStreamHost
                 reader $ js-cast
                   .get-reader $ js-cast
-                    .pipe-through stream $ new js/TextDecoderStream
+                    .pipe-through stream $ calcit.js/new js/TextDecoderStream
                     , 'app.comp.container/DecodedTextStreamHost
                   , 'app.comp.container/TextReaderHost
                 *text $ ref $ str "|Claude AI:" &newline &newline
@@ -196,7 +196,7 @@
                 hint-fn $ Fn String (-> Unit) (:features :js-ffi) (:async)
                 let
                     info $ js-cast
-                      js-await $ .read reader
+                      calcit.js/js-await $ .read reader
                       , 'app.comp.container/TextReadResultHost
                     value $ .-value info
                     done? $ .-done info
@@ -208,7 +208,7 @@
                       filter $ fn (line) (starts-with? line "|data: ")
                       map $ fn (line)
                         decode-map-as
-                          to-calcit-data $ js/JSON.parse $ strip-prefix line "|data: "
+                          calcit.js/to-calcit-data $ js/JSON.parse $ strip-prefix line "|data: "
                           Map String Dynamic
                   loop
                       xs events
@@ -241,7 +241,7 @@
             :async
         'call-flash-imagen-msg! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-flash-imagen-msg! (variant cursor state prompt-text d!)
-            js-await $ ensure-genai!
+            calcit.js/js-await $ ensure-genai!
             match (browser/query-selector |.show-image)
               (:none) &unit
               (:some preview) (browser/element-set-attribute! preview |src |)
@@ -252,7 +252,7 @@
             d! $ DispatchOp :widget-state cursor $ -> state (assoc :answer |) (assoc :loading? true)
             let
                 selected $ let
-                    selected0 $ js-await $ get-selected
+                    selected0 $ calcit.js/js-await $ get-selected
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 gen-ai $ .unwrap @*gen-ai-new
                 content $ &str:replace prompt-text |{{selected}} selected
@@ -260,12 +260,12 @@
                     abort $ ffi/abort-controller-create
                   reset! *abort-control $ Some abort
                   ffi/abort-signal abort
-                sdk-result $ js-await $ .generate-content
+                sdk-result $ calcit.js/js-await $ .generate-content
                   js-cast (.-models gen-ai) 'app.comp.container/GenAIModelsHost
                   js-object (:model |gemini-2.5-flash-image) (:contents content)
                     :config $ js-object (:abortSignal abort-signal)
                       :httpOptions $ js-object $ :baseUrl |https://ja.chenyong.life
-                      :responseModalities $ js-array |TEXT |IMAGE
+                      :responseModalities $ calcit.js/js-array |TEXT |IMAGE
                 parts $ js-cast
                   contract/object-field "|GenAI image response"
                     contract/object-field "|GenAI image response"
@@ -315,14 +315,14 @@
         'call-genai-msg! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-genai-msg!
             variant cursor state prompt-text search? think? d! *text *thinking-text
-            js-await $ ensure-genai!
+            calcit.js/js-await $ ensure-genai!
             let
                 abort $ deref *abort-control
               abort-previous! abort
             let
                 selected $ let
                     selected0 $ if (includes? prompt-text |{{selected}})
-                      js-await $ get-selected
+                      calcit.js/js-await $ get-selected
                       , js/undefined
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 gen-ai $ .unwrap @*gen-ai-new
@@ -338,7 +338,7 @@
                   reset! *abort-control $ Some abort
                   ffi/abort-signal abort
                 tools $ make-genai-tools search? has-url?
-                sdk-result $ js-await $ .generate-content-stream
+                sdk-result $ calcit.js/js-await $ .generate-content-stream
                   js-cast (.-models gen-ai) 'app.comp.container/GenAIModelsHost
                   js-object (:model model)
                     :contents $ messages->gemini messages0
@@ -356,7 +356,7 @@
                       :responseMimeType $ if json? |application/json js/undefined
               js/setTimeout $ fn () $ d!
                 DispatchOp :states-merge cursor state $ {} (:answer |) (:thinking |) (:loading? true) (:done? false) (:messages messages1)
-              js-await $ js-for-await sdk-result $ fn (chunk)
+              calcit.js/js-await $ calcit.js/js-for-await sdk-result $ fn (chunk)
                 if (js-present-dynamic? chunk)
                   let
                       stream-chunk $ decode-genai-chunk chunk
@@ -379,7 +379,7 @@
             :async
         'call-imagen-4-msg! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-imagen-4-msg! (variant cursor state prompt-text d!)
-            js-await $ ensure-genai!
+            calcit.js/js-await $ ensure-genai!
             match (browser/query-selector |.show-image)
               (:none) &unit
               (:some preview) (browser/element-remove-attribute! preview |src)
@@ -394,7 +394,7 @@
                     abort $ ffi/abort-controller-create
                   reset! *abort-control $ Some abort
                   ffi/abort-signal abort
-                response $ js-await $ .generate-images
+                response $ calcit.js/js-await $ .generate-images
                   js-cast (.-models gen-ai) 'app.comp.container/GenAIModelsHost
                   js-object (:model |imagen-4.0-generate-001) (:prompt prompt-text)
                     :config $ js-object (:numberOfImages 1) (:includeRaiReason true)
@@ -430,20 +430,20 @@
             :async
         'call-openrouter! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-openrouter! (cursor state prompt-text provider variant thinking? d! *text)
-            js-await $ ensure-openai! provider
+            calcit.js/js-await $ ensure-openai! provider
             let
                 abort $ deref *abort-control
               abort-previous! abort
             let
                 selected $ let
-                    selected0 $ js-await $ get-selected
+                    selected0 $ calcit.js/js-await $ get-selected
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 openai $ .unwrap @*openai
                 content $ &str:replace prompt-text |{{selected}} selected
                 json? $ or (includes? prompt-text |{{json}}) (includes? prompt-text |{{JSON}})
                 messages0 $ :messages state
                 messages1 $ upsert-assistant-message messages0 | |
-                sdk-result $ js-await $ .create
+                sdk-result $ calcit.js/js-await $ .create
                   js-cast
                     .-completions $ js-cast (.-chat openai) 'app.comp.container/OpenAIChatHost
                     , 'app.comp.container/OpenAICompletionsHost
@@ -463,7 +463,7 @@
               let
                   *thinking-text $ ref |
                   *char-buf $ ref 0
-                js-await $ js-for-await sdk-result $ fn (chunk)
+                calcit.js/js-await $ calcit.js/js-for-await sdk-result $ fn (chunk)
                   if (js-present-dynamic? chunk)
                     let
                         chunk-data $ contract/expect-object "|OpenAI chunk" chunk
@@ -654,7 +654,7 @@
                             let
                                 archive-key $ :archive-key site
                                 raw $ let
-                                    host-value $ js-await $ db-get archive-key
+                                    host-value $ calcit.js/js-await $ db-get archive-key
                                   if
                                     or
                                       .none? $ nil->option host-value
@@ -775,7 +775,7 @@
                                               reset! *archived-sessions new-archives
                                               let
                                                   archive-key $ :archive-key site
-                                                js-await $ db-set archive-key $ format-cirru-edn new-archives
+                                                calcit.js/js-await $ db-set archive-key $ format-cirru-edn new-archives
                                                 d! $ DispatchOp :update-archived-count $ .len new-archives
                                           , &unit
                                       <> "|✕"
@@ -1211,7 +1211,7 @@
                               when proceed? $ let
                                   archive-key $ :archive-key site
                                   raw $ let
-                                      host-value $ js-await $ db-get archive-key
+                                      host-value $ calcit.js/js-await $ db-get archive-key
                                     if
                                       or
                                         .none? $ nil->option host-value
@@ -1222,7 +1222,7 @@
                                       decode-map-as (parse-cirru-edn raw) (List Dynamic)
                                       fn (session) (app.schema/normalize-chat-session session)
                                   new-archives $ concat old-archives sessions
-                                js-await $ db-set archive-key $ format-cirru-edn new-archives
+                                calcit.js/js-await $ db-set archive-key $ format-cirru-edn new-archives
                                 d! $ DispatchOp :archive-sessions $ .len new-archives
                             , &unit
                         span $ {}
@@ -1307,7 +1307,7 @@
             let
                 content $ format-cirru-edn sessions
                 blob $ js-cast
-                  new js/Blob (js-array content)
+                  calcit.js/new js/Blob (calcit.js/js-array content)
                     js-object $ :type |application/edn;charset=utf-8
                   , 'js-ffi.browser/BlobHost
                 url $ browser/object-url-create blob
@@ -1345,7 +1345,7 @@
               (:some client) &unit
               (:none)
                 let
-                    module $ contract/expect-object |GenAI.module $ js-await (js/import |@google/genai)
+                    module $ contract/expect-object |GenAI.module $ calcit.js/js-await (js/import |@google/genai)
                     client $ js-cast
                       genai-new module $ get-gemini-key!
                       , 'app.comp.container/GenAIClientHost
@@ -1366,7 +1366,7 @@
                       not= base-url $ .-base-url client
                       not= api-key $ .-api-key client
               when replace? $ let
-                  module $ contract/expect-object |OpenAI.module $ js-await (js/import |openai)
+                  module $ contract/expect-object |OpenAI.module $ calcit.js/js-await (js/import |openai)
                   client $ js-cast (openai-new module base-url api-key) 'app.comp.container/OpenAIClientHost
                 reset! *openai $ Some client
               , &unit
@@ -1439,19 +1439,19 @@
           :code $ quote $ defn make-genai-tools (search? has-url?)
             cond
                 and search? has-url?
-                js-array
+                calcit.js/js-array
                   js-object $ :googleSearch $ js-object
                   js-object $ :urlContext $ js-object
-              search? $ js-array $ js-object
+              search? $ calcit.js/js-array $ js-object
                 :googleSearch $ js-object
-              has-url? $ js-array $ js-object
+              has-url? $ calcit.js/js-array $ js-object
                 :urlContext $ js-object
-              true $ js-array
+              true $ calcit.js/js-array
           :examples $ []
           :schema $ quote $ Fn Bool Bool (-> JsObject) (:features :js-ffi)
         'messages->anthropic $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->anthropic (messages)
-            js-array & $ map messages $ fn (m)
+            calcit.js/js-array & $ map messages $ fn (m)
               hint-fn $ {} $ :args ([] 'app.schema/ChatMessage)
               js-object
                 :role $ if
@@ -1462,19 +1462,19 @@
           :schema $ quote $ Fn (List ChatMessage) (-> JsObject) (:features :js-ffi)
         'messages->gemini $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->gemini (messages)
-            js-array & $ map messages $ fn (m)
+            calcit.js/js-array & $ map messages $ fn (m)
               hint-fn $ {} $ :args ([] 'app.schema/ChatMessage)
               js-object
                 :role $ if
                   = :assistant $ :role m
                   , |model |user
-                :parts $ js-array $ js-object
+                :parts $ calcit.js/js-array $ js-object
                   :text $ :content m
           :examples $ []
           :schema $ quote $ Fn (List ChatMessage) (-> JsObject) (:features :js-ffi)
         'messages->openai $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->openai (messages)
-            js-array & $ map messages $ fn (m)
+            calcit.js/js-array & $ map messages $ fn (m)
               hint-fn $ {} $ :args ([] 'app.schema/ChatMessage)
               js-object
                 :role $ if
@@ -1656,7 +1656,7 @@
                 stored $ browser/storage-get-or storage-key |
                 key stored
               if (blank? key)
-                raise $ new js/Error prompt-text
+                raise $ calcit.js/new js/Error prompt-text
                 , key
           :examples $ []
           :schema $ quote $ Fn String String (-> String) (:features :js-ffi)
@@ -2001,27 +2001,27 @@
               d! $ DispatchOp :widget-state cursor state1
               try
                 match model
-                  :gemini-3.1-flash-lite-preview $ js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-pro $ js-await $ call-genai-msg! model cursor state1 prompt-text search? true d! *text *thinking-text
-                  :flash-imagen $ js-await $ call-flash-imagen-msg! model cursor state1 prompt-text d!
-                  :imagen-4 $ js-await $ call-imagen-4-msg! model cursor state1 prompt-text d!
-                  :gemini-thinking $ js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-flash-thinking $ js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-flash-lite $ js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-flash $ js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-learnlm $ js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :claude-3.7 $ js-await $ call-anthropic-msg! cursor state1 prompt-text |claude-3-7-sonnet-20250219 false d!
-                  :openrouter/anthropic/claude-sonnet-4 $ js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-sonnet-4 true d! *text
-                  :openrouter/anthropic/claude-sonnet-4.5 $ js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-sonnet-4.5 true d! *text
-                  :openrouter/anthropic/claude-opus-4 $ js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-opus-4 true d! *text
-                  :openrouter/anthropic/claude-3.7-sonnet:thinking $ js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-3.7-sonnet:thinking true d! *text
-                  :openrouter/google/gemini-2.5-pro-preview $ js-await $ call-openrouter! cursor state1 prompt-text :openrouter |google/gemini-2.5-pro-preview true d! *text
-                  :openrouter/google/gemini-2.5-flash-preview-05-20 $ js-await $ call-openrouter! cursor state1 prompt-text :openrouter |google/gemini-2.5-flash-preview-05-20 true d! *text
-                  :openrouter/openai/gpt-5 $ js-await $ call-openrouter! cursor state1 prompt-text :openrouter |openai/gpt-5 true d! *text
-                  :openrouter/deepseek/deepseek-chat-v3.1 $ js-await $ call-openrouter! cursor state1 prompt-text :openrouter |deepseek/deepseek-chat-v3.1 true d! *text
-                  :deepseek-v4-pro $ js-await $ call-openrouter! cursor state1 prompt-text :deepseek |deepseek-v4-pro true d! *text
-                  :deepseek-v4-flash $ js-await $ call-openrouter! cursor state1 prompt-text :deepseek |deepseek-v4-flash true d! *text
-                  _ $ js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                  :gemini-3.1-flash-lite-preview $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                  :gemini-pro $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? true d! *text *thinking-text
+                  :flash-imagen $ calcit.js/js-await $ call-flash-imagen-msg! model cursor state1 prompt-text d!
+                  :imagen-4 $ calcit.js/js-await $ call-imagen-4-msg! model cursor state1 prompt-text d!
+                  :gemini-thinking $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                  :gemini-flash-thinking $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                  :gemini-flash-lite $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                  :gemini-flash $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                  :gemini-learnlm $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                  :claude-3.7 $ calcit.js/js-await $ call-anthropic-msg! cursor state1 prompt-text |claude-3-7-sonnet-20250219 false d!
+                  :openrouter/anthropic/claude-sonnet-4 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-sonnet-4 true d! *text
+                  :openrouter/anthropic/claude-sonnet-4.5 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-sonnet-4.5 true d! *text
+                  :openrouter/anthropic/claude-opus-4 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-opus-4 true d! *text
+                  :openrouter/anthropic/claude-3.7-sonnet:thinking $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-3.7-sonnet:thinking true d! *text
+                  :openrouter/google/gemini-2.5-pro-preview $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |google/gemini-2.5-pro-preview true d! *text
+                  :openrouter/google/gemini-2.5-flash-preview-05-20 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |google/gemini-2.5-flash-preview-05-20 true d! *text
+                  :openrouter/openai/gpt-5 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |openai/gpt-5 true d! *text
+                  :openrouter/deepseek/deepseek-chat-v3.1 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |deepseek/deepseek-chat-v3.1 true d! *text
+                  :deepseek-v4-pro $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :deepseek |deepseek-v4-pro true d! *text
+                  :deepseek-v4-flash $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :deepseek |deepseek-v4-flash true d! *text
+                  _ $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
                 fn (e) (js/console.error :msg-buffer-request-failed e)
                   let
                       err-text $ str |Failed-to-load: e
@@ -2261,7 +2261,7 @@
                 t0 $ ffi/now-ms
               println "|Starting main! at" t0
               println "|Running mode:" $ if config/dev? |dev |release
-              if config/dev? $ load-console-formatter!
+              if config/dev? $ calcit.js/load-console-formatter!
               render-app!
               add-watch! *reel :changes $ fn (reel prev) (render-app!)
               add-watch! *archived-sessions :changes $ fn (s prev) (render-app!)
