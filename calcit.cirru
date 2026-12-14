@@ -152,7 +152,7 @@
                 axios-module $ contract/expect-object "|Axios module" $ calcit.js/js-await (js/import |axios)
                 selected $ let
                     selected0 $ calcit.js/js-await $
-                      js-cast get-selected $ Fn $ -> JsObject
+                      js-cast get_selected $ Fn $ -> JsObject
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到内容>"
                 content $ &str:replace prompt-text |{{selected}} selected
                 messages0 $ append-user-message (:messages state) content
@@ -271,7 +271,7 @@
             let
                 selected $ let
                     selected0 $ calcit.js/js-await $
-                      js-cast get-selected $ Fn $ -> JsObject
+                      js-cast get_selected $ Fn $ -> JsObject
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 gen-ai $ .unwrap @*gen-ai-new
                 content $ &str:replace prompt-text |{{selected}} selected
@@ -345,7 +345,7 @@
                 selected $ let
                     selected0 $ if (includes? prompt-text |{{selected}})
                       calcit.js/js-await $
-                        js-cast get-selected $ Fn $ -> JsObject
+                        js-cast get_selected $ Fn $ -> JsObject
                       , js/undefined
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 gen-ai $ .unwrap @*gen-ai-new
@@ -463,7 +463,7 @@
             let
                 selected $ let
                     selected0 $ calcit.js/js-await $
-                      js-cast get-selected $ Fn $ -> JsObject
+                      js-cast get_selected $ Fn $ -> JsObject
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 openai $ .unwrap @*openai
                 content $ &str:replace prompt-text |{{selected}} selected
@@ -695,7 +695,7 @@
                                 archive-key $ :archive-key site
                                 raw $ let
                                     host-value $ calcit.js/js-await $
-                                      js-cast db-get $ Fn String $ -> JsObject
+                                      js-cast db_get $ Fn String $ -> JsObject
                                       , archive-key
                                   if
                                     or
@@ -825,7 +825,7 @@
                                               let
                                                   archive-key $ :archive-key site
                                                 calcit.js/js-await $
-                                                  js-cast db-set $ Fn String String $ -> JsObject
+                                                  js-cast db_set $ Fn String String $ -> JsObject
                                                   , archive-key $ format-cirru-edn new-archives
                                                 d! $ DispatchOp :update-archived-count $ .len new-archives
                                           , &unit
@@ -1297,7 +1297,7 @@
                                   archive-key $ :archive-key site
                                   raw $ let
                                       host-value $ calcit.js/js-await $
-                                        js-cast db-get $ Fn String $ -> JsObject
+                                        js-cast db_get $ Fn String $ -> JsObject
                                         , archive-key
                                     if
                                       or
@@ -1311,7 +1311,7 @@
                                       (:err _) ([])
                                   new-archives $ concat old-archives sessions
                                 calcit.js/js-await $
-                                  js-cast db-set $ Fn String String $ -> JsObject
+                                  js-cast db_set $ Fn String String $ -> JsObject
                                   , archive-key $ format-cirru-edn new-archives
                                 d! $ DispatchOp :archive-sessions $ .len new-archives
                             , &unit
@@ -2166,8 +2166,6 @@
             app.config :refer $ dev? chrome-extension? site
             respo-md.comp.md :refer $ comp-md-block style-code-block
             respo-ui.comp :refer $ comp-copy style-close
-            |../extension/get-selected :refer $ get-selected
-            |../lib/db :refer $ db-get db-set
             |../lib/image :refer $ base64ToBlob
             respo-alerts.core :refer $ use-modal-menu use-prompt use-drawer use-alert
             respo-ui.util :refer $ tab-echo!
@@ -2176,6 +2174,8 @@
             js-ffi.browser :as browser
             js-ffi.shared :as ffi
             js-ffi.contract :as contract
+            |../extension/get-selected :refer $ get_selected
+            |../lib/db :refer $ db_get db_set
     'app.config $ %{} 'FileEntry
       :defs $ {}
         'Site $ %{} 'CodeEntry (:doc |)
