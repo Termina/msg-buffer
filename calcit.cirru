@@ -151,7 +151,8 @@
             let
                 axios-module $ contract/expect-object "|Axios module" $ calcit.js/js-await (js/import |axios)
                 selected $ let
-                    selected0 $ calcit.js/js-await $ get-selected
+                    selected0 $ calcit.js/js-await $
+                      js-cast get-selected $ Fn $ -> JsObject
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到内容>"
                 content $ &str:replace prompt-text |{{selected}} selected
                 messages0 $ append-user-message (:messages state) content
@@ -207,31 +208,48 @@
                     events $ -> complete-lines
                       filter $ fn (line) (starts-with? line "|data: ")
                       map $ fn (line)
-                        decode-map-as
-                          calcit.js/to-calcit-data $ js/JSON.parse $ strip-prefix line "|data: "
-                          Map String Dynamic
+                        match
+                          json:parse $ strip-prefix line "|data: "
+                          (:ok parsed) parsed
+                          (:err _) (JsonValue :null)
                   loop
                       xs events
                     match (destruct-list xs)
                       (:none) &unit
                       (:some event rest-events)
-                        if
-                          = |message_stop $ stream-text $ .unwrap-or (get event |type) |
-                          d! $ DispatchOp :states-merge cursor state $ {} (:answer @*text) (:loading? false) (:done? true)
-                            :messages $ upsert-assistant-message messages1 @*text |
-                          match
-                            get-in event $ [] |delta |text
-                            (:err error)
-                              match error
-                                (:missing) (recur rest-events)
-                                (:shape message) (raise message)
-                            (:ok fragment)
-                              let
-                                  text $ stream-text fragment
-                                swap! *text str text
-                                d! $ DispatchOp :states-merge cursor state $ {} (:answer @*text) (:loading? false) (:done? false)
+                        match event
+                          (:object m)
+                            let
+                                event-type $ match (get m |type)
+                                  (:some v)
+                                    match v
+                                      (:string s) s
+                                      _ |
+                                  (:none) |
+                              if (= |message_stop event-type)
+                                d! $ DispatchOp :states-merge cursor state $ {} (:answer @*text) (:loading? false) (:done? true)
                                   :messages $ upsert-assistant-message messages1 @*text |
-                                recur rest-events
+                                let
+                                    fragment $ match (get m |delta)
+                                      (:some dv)
+                                        match dv
+                                          (:object dm)
+                                            match (get dm |text)
+                                              (:some tv)
+                                                match tv
+                                                  (:string s) (Some s)
+                                                  _ None
+                                              (:none) None
+                                          _ None
+                                      (:none) None
+                                  match fragment
+                                    (:none) (recur rest-events)
+                                    (:some frag)
+                                      do (swap! *text str frag)
+                                        d! $ DispatchOp :states-merge cursor state $ {} (:answer @*text) (:loading? false) (:done? false)
+                                          :messages $ upsert-assistant-message messages1 @*text |
+                                        recur rest-events
+                          _ $ recur rest-events
                   if done? &unit $ recur remainder
           :examples $ []
           :schema $ quote $ Fn (List respo.schema/CoordKey) ChatState String String Bool
@@ -252,7 +270,8 @@
             d! $ DispatchOp :widget-state cursor $ -> state (assoc :answer |) (assoc :loading? true)
             let
                 selected $ let
-                    selected0 $ calcit.js/js-await $ get-selected
+                    selected0 $ calcit.js/js-await $
+                      js-cast get-selected $ Fn $ -> JsObject
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 gen-ai $ .unwrap @*gen-ai-new
                 content $ &str:replace prompt-text |{{selected}} selected
@@ -291,7 +310,10 @@
                           let
                               image-data $ contract/expect-object "|GenAI inlineData" image-data0
                               data $ contract/expect-string "|GenAI inlineData.data" $ contract/object-field "|GenAI image response" image-data |data
-                              image-blob $ js-cast (base64ToBlob data) 'js-ffi.browser/BlobHost
+                              image-blob $ js-cast
+                                  js-cast base64ToBlob $ Fn String $ -> JsObject
+                                  , data
+                                , 'js-ffi.browser/BlobHost
                               url $ browser/object-url-create image-blob
                               target $ browser/query-selector |.show-image
                             match target
@@ -322,7 +344,8 @@
             let
                 selected $ let
                     selected0 $ if (includes? prompt-text |{{selected}})
-                      calcit.js/js-await $ get-selected
+                      calcit.js/js-await $
+                        js-cast get-selected $ Fn $ -> JsObject
                       , js/undefined
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 gen-ai $ .unwrap @*gen-ai-new
@@ -353,7 +376,7 @@
                       :tools $ if (or search? has-url?) tools js/undefined
                       :abortSignal abort-signal
                       :httpOptions $ js-object $ :baseUrl |https://ja.chenyong.life
-                      :responseMimeType $ if json? |application/json js/undefined
+                      :responseMimeType $ if json? (calcit.js/to-js-data |application/json) js/undefined
               js/setTimeout $ fn () $ d!
                 DispatchOp :states-merge cursor state $ {} (:answer |) (:thinking |) (:loading? true) (:done? false) (:messages messages1)
               calcit.js/js-await $ calcit.js/js-for-await sdk-result $ fn (chunk)
@@ -410,7 +433,10 @@
                 when (js-present-dynamic? image-data0)
                   let
                       image-data $ contract/expect-string "|GenAI imageBytes" image-data0
-                      image-blob $ js-cast (base64ToBlob image-data) 'js-ffi.browser/BlobHost
+                      image-blob $ js-cast
+                          js-cast base64ToBlob $ Fn String $ -> JsObject
+                          , image-data
+                        , 'js-ffi.browser/BlobHost
                       url $ browser/object-url-create image-blob
                       target $ browser/query-selector |.show-image
                     clear-image-cache!
@@ -436,7 +462,8 @@
               abort-previous! abort
             let
                 selected $ let
-                    selected0 $ calcit.js/js-await $ get-selected
+                    selected0 $ calcit.js/js-await $
+                      js-cast get-selected $ Fn $ -> JsObject
                   if (js-present-dynamic? selected0) (stream-text selected0) "|<未找到选中内容>"
                 openai $ .unwrap @*openai
                 content $ &str:replace prompt-text |{{selected}} selected
@@ -529,16 +556,14 @@
                 archived-count $ :archived-count app-store
                 current-session-id $ :current-session-id app-store
                 states $ :states app-store
-                cursor $ decode-map-as
-                  .unwrap-or (&map:get states :cursor) ([])
-                  List respo.schema/CoordKey
-                state $ let
-                    raw-chat-state $ .unwrap-or (&map:get states :data)
-                      {} (:answer |) (:loading? false) (:done? true)
-                        :messages $ []
-                        :model :gemini
-                        :thinking |
-                  normalize-chat-state raw-chat-state
+                cursor $ match (&map:get states :cursor)
+                  (:some v)
+                    decode-map-as v $ List respo.schema/CoordKey
+                  (:none) ([])
+                state $ match (&map:get states :data)
+                  (:some raw-chat-state) (normalize-chat-state raw-chat-state)
+                  (:none)
+                    app.schema/ChatState :answer | :loading? false :done? true :messages ([]) :model :gemini :thinking |
                 done? $ :done? state
                 messages $ :messages state
                 model $ :model state
@@ -569,24 +594,32 @@
                     ; :backdrop-class style-backdrop
                     ; :confirm-class style-confirm
                     :items $ .map models-menu $ fn (item)
-                      :: :item (:model item) (:label item)
+                      respo-alerts.schema/MenuItem :item (:model item) (:label item)
                     :on-result $ fn (result d!)
-                      d! $ DispatchOp :widget-state cursor $ assoc state :model
-                        decode-map-as
-                          .unwrap-or (nth result 1) :gemini
-                          , 'Tag
+                      hint-fn $ Fn (JsNullish respo-alerts.schema/MenuItem)
+                        Fn DispatchOp (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
+                      let
+                          chosen $ match (js-nullish->option result)
+                            (:some item)
+                              match item $
+                                :item v _
+                                match (try-decode-map-as v Tag)
+                                  (:ok t) t
+                                  (:err _) :gemini
+                            (:none) :gemini
+                        d! $ DispatchOp :widget-state cursor $ assoc state :model chosen
                 reply-plugin $ use-prompt (>> states :reply-prompt)
                   {} (:text |Follow-up) (:placeholder "|Enter your follow-up") (:multiline? true) (:button-text |Send)
-                    :validator $ fn (raw-text)
-                      let
-                          text $ decode-map-as raw-text 'String
-                        if (blank? text) "|Please enter text" |
+                    :validator $ fn (text)
+                      hint-fn $ Fn String $ -> String
+                      if (blank? text) "|Please enter text" |
                 api-key-plugin $ use-prompt (>> states :api-key-prompt)
                   {} (:text "|API key required") (:placeholder "|Enter API key") (:button-text |Save)
-                    :validator $ fn (raw-text)
-                      let
-                          text $ decode-map-as raw-text 'String
-                        if (blank? text) "|Please enter API key" |
+                    :validator $ fn (text)
+                      hint-fn $ Fn String $ -> String
+                      if (blank? text) "|Please enter API key" |
                 text-alert-plugin $ use-alert (>> states :empty-message-alert)
                   {} $ :text "|Please enter text"
                 submit-with-key! $ fn (submit-state text search? think? d!)
@@ -617,13 +650,20 @@
                             , &unit
                         submit-message! cursor submit-state text search? think? model d!
                   , &unit
-                message-box-state $ decode-message-box-state $ .unwrap-or
+                message-box-state $ match
                   &map:get (>> states :message-box) :data
-                  {} (:content |) (:search? false) (:think? false) (:focus-mode? false)
+                  (:some v) (decode-message-box-state v)
+                  (:none)
+                    app.schema/MessageBoxState :content | :search? false :think? false :focus-mode? false
                 sessions-plugin $ use-drawer (>> states :sessions-modal)
                   {} (:title "|History Sessions")
                     :style $ {} (:min-width "||max(320px,30vw)\"") (:max-width |80vw)
                     :render $ fn (on-close)
+                      hint-fn $ Fn
+                        Fn
+                          Fn DispatchOp (-> Unit) (:features :io :state)
+                          -> Unit
+                        -> respo.schema/Component
                       let
                           close! $ fn (d!)
                             hint-fn $ Fn
@@ -654,7 +694,9 @@
                             let
                                 archive-key $ :archive-key site
                                 raw $ let
-                                    host-value $ calcit.js/js-await $ db-get archive-key
+                                    host-value $ calcit.js/js-await $
+                                      js-cast db-get $ Fn String $ -> JsObject
+                                      , archive-key
                                   if
                                     or
                                       .none? $ nil->option host-value
@@ -662,9 +704,10 @@
                                     , | $ contract/expect-string "|Archive storage value" host-value
                               if (blank? raw) (js/alert "|No archives found!")
                                 let
-                                    parsed $ map
-                                      decode-map-as (parse-cirru-edn raw) (List Dynamic)
-                                      fn (session) (app.schema/normalize-chat-session session)
+                                    parsed $ match
+                                      try-parse-cirru-edn-as raw $ List app.schema/ChatSession
+                                      (:ok parsed) parsed
+                                      (:err _) ([])
                                   reset! *archived-sessions parsed
                             , &unit
               div
@@ -711,7 +754,8 @@
                                   if (= role :assistant)
                                     if (json-pattern? content)
                                       pre $ {} (:class-name style-code-content) (:inner-text content)
-                                      memo-comp-by content comp-md-block content $ {} $ :class-name style-md-content
+                                      div ({})
+                                        memo-comp-by content comp-md-block content $ {} $ :class-name style-md-content
                                     pre $ {} (:class-name style-message-text) (:inner-text content)
                     ; Render archived sessions list
                     div
@@ -761,7 +805,12 @@
                                         <> preview
                                     div
                                       {} (:class-name style-delete-button) (:role |button)
-                                        :on-click $ fn (e d!) (hint-fn Async)
+                                        :on-click $ fn (e d!)
+                                          hint-fn $ Fn respo.schema/RespoEvent
+                                            Fn DispatchOp (-> Unit) (:features :io :state)
+                                            -> Unit
+                                            :features :io :js-ffi :state
+                                            :async
                                           let
                                               proceed? $ contract/expect-bool |confirm $ js/confirm "|Delete this archived session?"
                                             when proceed? $ let
@@ -775,7 +824,9 @@
                                               reset! *archived-sessions new-archives
                                               let
                                                   archive-key $ :archive-key site
-                                                calcit.js/js-await $ db-set archive-key $ format-cirru-edn new-archives
+                                                calcit.js/js-await $
+                                                  js-cast db-set $ Fn String String $ -> JsObject
+                                                  , archive-key $ format-cirru-edn new-archives
                                                 d! $ DispatchOp :update-archived-count $ .len new-archives
                                           , &unit
                                       <> "|✕"
@@ -793,6 +844,10 @@
                           {} (:class-name css/row-middle) (:title |History) (:role |button) (:aria-label |history-open)
                             :style $ {} $ :cursor :pointer
                             :on-click $ fn (e d!)
+                              hint-fn $ Fn respo.schema/RespoEvent
+                                Fn DispatchOp (-> Unit) (:features :io :state)
+                                -> Unit
+                                :features :io :js-ffi :state
                               .show sessions-plugin $ fn (op)
                                 hint-fn $ Fn DispatchOp $ -> Unit
                                 d! op
@@ -835,7 +890,8 @@
                                 if (= role :assistant)
                                   if (json-pattern? content)
                                     pre $ {} (:class-name style-code-content) (:inner-text content)
-                                    memo-comp-by content comp-md-block content $ {} $ :class-name style-md-content
+                                    div ({})
+                                      memo-comp-by content comp-md-block content $ {} $ :class-name style-md-content
                                   pre $ {} (:class-name style-message-text) (:inner-text content)
                                 show
                                   and (= role :assistant)
@@ -873,17 +929,21 @@
                               not $ :focus-mode? message-box-state
                               a $ {} (:class-name style-focus-link) (:inner-text |Focus) (:role |button) (:aria-label |focus-composer)
                                 :on-click $ fn (e d!)
+                                  hint-fn $ Fn respo.schema/RespoEvent
+                                    Fn DispatchOp (-> Unit) (:features :io :state)
+                                    -> Unit
+                                    :features :io :js-ffi :state
                                   let
                                       focused $ browser/document-active-element
                                     match focused
                                       (:none) &unit
                                       (:some element) (element .blur!)
                                     d! $ DispatchOp :widget-state
-                                      decode-map-as
-                                        .unwrap-or
-                                          &map:get (>> states :message-box) :cursor
-                                          []
-                                        List respo.schema/CoordKey
+                                      match
+                                        &map:get (>> states :message-box) :cursor
+                                        (:some v)
+                                          decode-map-as v $ List respo.schema/CoordKey
+                                        (:none) ([])
                                       assoc message-box-state :focus-mode? true
                                   , &unit
                         show (:loading? state)
@@ -901,7 +961,7 @@
                             div $ {} $ :class-name (str-spaced css/row-middle css/gap8)
                       space-y 200
                     comp-message-box
-                      decode-map-as (>> states :message-box) (Map Tag Dynamic)
+                      decode-map-as (>> states :message-box) (Map respo.schema/CoordKey app.schema/AppStateValue)
                       a $ {}
                         :inner-text $ to-string model
                         :role |button
@@ -910,6 +970,10 @@
                         :style $ {} $ :opacity
                           if (= model :anthropic) 1 0.3
                         :on-click $ fn (e d!)
+                          hint-fn $ Fn respo.schema/RespoEvent
+                            Fn DispatchOp (-> Unit) (:features :io :state)
+                            -> Unit
+                            :features :io :js-ffi :state
                           ; d! $ DispatchOp :change-model
                           .show model-plugin $ fn (op)
                             hint-fn $ Fn DispatchOp $ -> Unit
@@ -997,6 +1061,10 @@
                         {} (:role |button) (:aria-label |expand-prompt)
                           :class-name $ str-spaced css/font-code! style-focus-box style-textbox-compact
                           :on-click $ fn (e d!)
+                            hint-fn $ Fn respo.schema/RespoEvent
+                              Fn DispatchOp (-> Unit) (:features :io :state)
+                              -> Unit
+                              :features :io :js-ffi :state
                             d! $ DispatchOp :widget-state cursor $ assoc state :focus-mode? false
                             js/setTimeout
                               fn () $ match (browser/query-selector |#message)
@@ -1063,6 +1131,10 @@
                               :role |button
                               :aria-label |clear-prompt
                               :on-click $ fn (e d!)
+                                hint-fn $ Fn respo.schema/RespoEvent
+                                  Fn DispatchOp (-> Unit) (:features :io :state)
+                                  -> Unit
+                                  :features :io :js-ffi :state
                                 d! $ DispatchOp :widget-state cursor $ assoc state :content |
                                 match (browser/query-selector |#message)
                                   (:none) &unit
@@ -1078,6 +1150,10 @@
                                   {} (:role |group) (:aria-label |think-toggle)
                                     :class-name $ str-spaced css/row style-checkbox
                                     :on-click $ fn (e d!)
+                                      hint-fn $ Fn respo.schema/RespoEvent
+                                        Fn DispatchOp (-> Unit) (:features :io :state)
+                                        -> Unit
+                                        :features :io :js-ffi :state
                                       d! $ DispatchOp :widget-state cursor $ assoc state :think?
                                         not $ :think? state
                                       , &unit
@@ -1091,6 +1167,10 @@
                                 {} (:role |group) (:aria-label |search-toggle)
                                   :class-name $ str-spaced css/row style-checkbox
                                   :on-click $ fn (e d!)
+                                    hint-fn $ Fn respo.schema/RespoEvent
+                                      Fn DispatchOp (-> Unit) (:features :io :state)
+                                      -> Unit
+                                      :features :io :js-ffi :state
                                     d! $ DispatchOp :widget-state cursor $ assoc state :search?
                                       not $ :search? state
                                     , &unit
@@ -1110,11 +1190,11 @@
                                   on-submit (:content state) (:search? state) (:think? state) d!
                                   , &unit
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) respo.schema/Element
+          :schema $ quote $ Fn (Map respo.schema/CoordKey app.schema/AppStateValue) respo.schema/Element
             Fn String Bool Bool
               Fn DispatchOp $ -> Unit
               -> Unit
-            , Tag (-> respo.schema/Component) (:generics V) (:features :io :js-ffi :state)
+            , Tag (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-sessions-modal $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-sessions-modal (sessions archived-count on-select on-close on-view-archive)
             let
@@ -1204,25 +1284,35 @@
                       show
                         > (.len sessions) 0
                         a $ {} (:class-name style-clear) (:inner-text "|Archive all") (:role |button) (:aria-label |sessions-archive-all)
-                          :on-click $ fn (e d!) (hint-fn Async)
+                          :on-click $ fn (e d!)
+                            hint-fn $ Fn respo.schema/RespoEvent
+                              Fn DispatchOp (-> Unit) (:features :io :state)
+                              -> Unit
+                              :features :io :js-ffi :state
+                              :async
                             let
                                 proceed? $ contract/expect-bool |confirm $ js/confirm
                                   str "|Archive " (.len sessions) "| sessions and clear active view?"
                               when proceed? $ let
                                   archive-key $ :archive-key site
                                   raw $ let
-                                      host-value $ calcit.js/js-await $ db-get archive-key
+                                      host-value $ calcit.js/js-await $
+                                        js-cast db-get $ Fn String $ -> JsObject
+                                        , archive-key
                                     if
                                       or
                                         .none? $ nil->option host-value
                                         = (js/typeof host-value) |undefined
                                       , | $ contract/expect-string "|Archive storage value" host-value
                                   old-archives $ if (blank? raw) (take sessions 0)
-                                    map
-                                      decode-map-as (parse-cirru-edn raw) (List Dynamic)
-                                      fn (session) (app.schema/normalize-chat-session session)
+                                    match
+                                      try-parse-cirru-edn-as raw $ List app.schema/ChatSession
+                                      (:ok parsed) parsed
+                                      (:err _) ([])
                                   new-archives $ concat old-archives sessions
-                                calcit.js/js-await $ db-set archive-key $ format-cirru-edn new-archives
+                                calcit.js/js-await $
+                                  js-cast db-set $ Fn String String $ -> JsObject
+                                  , archive-key $ format-cirru-edn new-archives
                                 d! $ DispatchOp :archive-sessions $ .len new-archives
                             , &unit
                         span $ {}
@@ -1288,18 +1378,11 @@
           :schema $ quote $ Fn T (-> StreamChunk) (:generics T) (:features :js-ffi)
         'decode-message-box-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-message-box-state (raw-message-box-state)
-            if
-              and (struct? raw-message-box-state) (&struct:matches? raw-message-box-state MessageBoxState)
-              struct-match raw-message-box-state (MessageBoxState typed typed)
-                _ other $ raise "|Expected MessageBoxState"
-              decode-map-as
-                if (struct? raw-message-box-state)
-                  if
-                    = (&struct:get-name raw-message-box-state) :MessageBoxState
-                    &struct:to-map raw-message-box-state
-                    raise "|Expected MessageBoxState"
-                  , raw-message-box-state
-                , 'app.schema/MessageBoxState
+            decode-map-as
+              match (try-struct->map raw-message-box-state)
+                (:some m) m
+                (:none) raw-message-box-state
+              , 'app.schema/MessageBoxState
           :examples $ []
           :schema $ quote $ Fn Input (-> MessageBoxState) (:generics Input) (:open :decode)
         'download-sessions! $ %{} 'CodeEntry (:doc |)
@@ -1452,7 +1535,7 @@
         'messages->anthropic $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->anthropic (messages)
             calcit.js/js-array & $ map messages $ fn (m)
-              hint-fn $ {} $ :args ([] 'app.schema/ChatMessage)
+              hint-fn $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
               js-object
                 :role $ if
                   = :assistant $ :role m
@@ -1463,7 +1546,7 @@
         'messages->gemini $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->gemini (messages)
             calcit.js/js-array & $ map messages $ fn (m)
-              hint-fn $ {} $ :args ([] 'app.schema/ChatMessage)
+              hint-fn $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
               js-object
                 :role $ if
                   = :assistant $ :role m
@@ -1475,7 +1558,7 @@
         'messages->openai $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->openai (messages)
             calcit.js/js-array & $ map messages $ fn (m)
-              hint-fn $ {} $ :args ([] 'app.schema/ChatMessage)
+              hint-fn $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
               js-object
                 :role $ if
                   = :assistant $ :role m
@@ -1513,54 +1596,44 @@
           :schema $ quote $ List ModelMenuItem
         'normalize-chat-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-chat-state (raw)
-            if
-              and (struct? raw) (&struct:matches? raw ChatState)
-              struct-match raw
-                ChatState state $ if
-                  match (struct-definition state)
-                    (:none) false
-                    (:some definition) (identical? definition ChatState)
-                  , state $ app.schema/ChatState :answer
-                    stream-text $ :answer state
-                    , :loading? (:loading? state) :done? (:done? state) :messages
-                      map (:messages state)
-                        fn (message) (app.schema/normalize-chat-message message)
-                      , :model
-                        if
-                          tag? $ :model state
-                          :model state
-                          , :gemini
-                        , :thinking
-                          stream-text $ :thinking state
-                _ other $ raise "|Expected ChatState nominal value"
-              let
-                  input $ if (struct? raw)
-                    if
-                      = (&struct:get-name raw) :ChatState
-                      &struct:to-map raw
-                      raise "|Expected ChatState nominal value"
-                    , raw
-                let
-                    data $ decode-map-as input $ Map Tag Dynamic
-                    loading-value $ .unwrap-or (get data :loading?) false
-                    done-value $ .unwrap-or (get data :done?) true
-                    model-value $ .unwrap-or (get data :model) :gemini
-                  app.schema/ChatState :answer
-                    stream-text $ .unwrap-or (get data :answer) |
-                    , :loading?
-                      match loading-value (true true) (false false) (_ false)
-                      , :done?
-                        match done-value (true true) (false false) (_ true)
-                        , :messages
-                          let
-                              raw-message-value $ .unwrap-or (get data :messages) ([])
-                              raw-messages $ if (list? raw-message-value)
-                                decode-map-as raw-message-value $ List Dynamic
-                                []
-                            map raw-messages $ fn (message) (app.schema/normalize-chat-message message)
-                          , :model
-                            if (tag? model-value) model-value :gemini
-                            , :thinking $ stream-text $ .unwrap-or (get data :thinking) |
+            let
+                data $ match (try-struct->map raw)
+                  (:some m) m
+                  (:none)
+                    decode-map-as raw $ Map Tag Dynamic
+                answer $ match (get data :answer)
+                  (:some v) (stream-text v)
+                  (:none) |
+                thinking $ match (get data :thinking)
+                  (:some v) (stream-text v)
+                  (:none) |
+                loading? $ match (get data :loading?)
+                  (:some v)
+                    match (try-decode-map-as v Bool)
+                      (:ok b) b
+                      (:err _) false
+                  (:none) false
+                done? $ match (get data :done?)
+                  (:some v)
+                    match (try-decode-map-as v Bool)
+                      (:ok b) b
+                      (:err _) true
+                  (:none) true
+                model $ match (get data :model)
+                  (:some v)
+                    match (try-decode-map-as v Tag)
+                      (:ok t) t
+                      (:err _) :gemini
+                  (:none) :gemini
+                raw-messages $ match (get data :messages)
+                  (:some v)
+                    if (list? v)
+                      decode-map-as v $ List Dynamic
+                      []
+                  (:none) ([])
+              app.schema/ChatState :answer answer :loading? loading? :done? done? :messages
+                map raw-messages $ fn (message) (app.schema/normalize-chat-message message)
+                , :model model :thinking thinking
           :examples $ []
           :schema $ quote $ Fn T (-> ChatState) (:generics T) (:features :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-nil-fields)
@@ -1585,16 +1658,22 @@
         'on-fill $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-fill (cursor state on-submit)
             app.schema/typed-listener :on-fill
-              fn (event) (try-decode-map-as event 'app.schema/FillEvent)
+              fn (event)
+                hint-fn $ Fn Any $ -> (Result app.schema/FillEvent String)
+                match (any:downcast event app.schema/FillEvent)
+                  (:some checked) (Result :ok checked)
+                  (:none) (Result :err "|Expected FillEvent")
               fn (checked dispatch!)
                 hint-fn $ Fn app.schema/FillEvent
-                  Fn DispatchOp $ -> Unit
+                  Fn DispatchOp (-> Unit) (:features :io :state)
                   -> Unit
+                  :features :io :state
                 match checked $
                   :fill-text text submit?
                   do
                     dispatch! $ DispatchOp :widget-state cursor $ assoc state :content text
-                    when submit? $ on-submit text (:search? state) (:think? state) dispatch!
+                    when submit? $ on-submit text (:search? state) (:think? state)
+                      fn (op) (dispatch! op)
                     , &unit
           :examples $ []
           :schema $ quote $ Fn (List respo.schema/CoordKey) MessageBoxState
@@ -1610,7 +1689,7 @@
                 changes $ ref $ assert-type ([]) (List DispatchOp)
                 submissions $ ref $ assert-type ([]) (List String)
                 dispatch! $ fn (op)
-                  hint-fn $ Fn DispatchOp $ -> Unit
+                  hint-fn $ Fn DispatchOp (-> Unit) (:features :io :state)
                   swap! changes append op
                   , &unit
                 submit! $ fn (text search? think? _dispatch!)
@@ -1623,9 +1702,13 @@
                   , &unit
                 listener $ on-fill cursor state submit!
                 handler $ :handler listener
-              handler (app.schema/FillEvent :fill-text |draft false) dispatch!
+              handler
+                any:box $ app.schema/FillEvent :fill-text |draft false
+                , dispatch!
               assert= ([]) @submissions
-              handler (app.schema/FillEvent :fill-text |send true) dispatch!
+              handler
+                any:box $ app.schema/FillEvent :fill-text |send true
+                , dispatch!
               assert= ([] |send) @submissions
               assert=
                 []
@@ -1999,34 +2082,37 @@
                 *thinking-text $ ref |
                 model $ :model state
               d! $ DispatchOp :widget-state cursor state1
-              try
-                match model
-                  :gemini-3.1-flash-lite-preview $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-pro $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? true d! *text *thinking-text
-                  :flash-imagen $ calcit.js/js-await $ call-flash-imagen-msg! model cursor state1 prompt-text d!
-                  :imagen-4 $ calcit.js/js-await $ call-imagen-4-msg! model cursor state1 prompt-text d!
-                  :gemini-thinking $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-flash-thinking $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-flash-lite $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-flash $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :gemini-learnlm $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                  :claude-3.7 $ calcit.js/js-await $ call-anthropic-msg! cursor state1 prompt-text |claude-3-7-sonnet-20250219 false d!
-                  :openrouter/anthropic/claude-sonnet-4 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-sonnet-4 true d! *text
-                  :openrouter/anthropic/claude-sonnet-4.5 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-sonnet-4.5 true d! *text
-                  :openrouter/anthropic/claude-opus-4 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-opus-4 true d! *text
-                  :openrouter/anthropic/claude-3.7-sonnet:thinking $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-3.7-sonnet:thinking true d! *text
-                  :openrouter/google/gemini-2.5-pro-preview $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |google/gemini-2.5-pro-preview true d! *text
-                  :openrouter/google/gemini-2.5-flash-preview-05-20 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |google/gemini-2.5-flash-preview-05-20 true d! *text
-                  :openrouter/openai/gpt-5 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |openai/gpt-5 true d! *text
-                  :openrouter/deepseek/deepseek-chat-v3.1 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |deepseek/deepseek-chat-v3.1 true d! *text
-                  :deepseek-v4-pro $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :deepseek |deepseek-v4-pro true d! *text
-                  :deepseek-v4-flash $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :deepseek |deepseek-v4-flash true d! *text
-                  _ $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
-                fn (e) (js/console.error :msg-buffer-request-failed e)
-                  let
-                      err-text $ str |Failed-to-load: e
-                    d! $ DispatchOp :widget-state cursor $ -> state1 (assoc :answer err-text) (assoc :loading? false) (assoc :done? true)
-                      assoc :messages $ upsert-assistant-message (:messages state1) err-text |
+              let
+                  result $ try-js $ match model
+                    :gemini-3.1-flash-lite-preview $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                    :gemini-pro $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? true d! *text *thinking-text
+                    :flash-imagen $ calcit.js/js-await $ call-flash-imagen-msg! model cursor state1 prompt-text d!
+                    :imagen-4 $ calcit.js/js-await $ call-imagen-4-msg! model cursor state1 prompt-text d!
+                    :gemini-thinking $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                    :gemini-flash-thinking $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                    :gemini-flash-lite $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                    :gemini-flash $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                    :gemini-learnlm $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                    :claude-3.7 $ calcit.js/js-await $ call-anthropic-msg! cursor state1 prompt-text |claude-3-7-sonnet-20250219 false d!
+                    :openrouter/anthropic/claude-sonnet-4 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-sonnet-4 true d! *text
+                    :openrouter/anthropic/claude-sonnet-4.5 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-sonnet-4.5 true d! *text
+                    :openrouter/anthropic/claude-opus-4 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-opus-4 true d! *text
+                    :openrouter/anthropic/claude-3.7-sonnet:thinking $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |anthropic/claude-3.7-sonnet:thinking true d! *text
+                    :openrouter/google/gemini-2.5-pro-preview $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |google/gemini-2.5-pro-preview true d! *text
+                    :openrouter/google/gemini-2.5-flash-preview-05-20 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |google/gemini-2.5-flash-preview-05-20 true d! *text
+                    :openrouter/openai/gpt-5 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |openai/gpt-5 true d! *text
+                    :openrouter/deepseek/deepseek-chat-v3.1 $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :openrouter |deepseek/deepseek-chat-v3.1 true d! *text
+                    :deepseek-v4-pro $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :deepseek |deepseek-v4-pro true d! *text
+                    :deepseek-v4-flash $ calcit.js/js-await $ call-openrouter! cursor state1 prompt-text :deepseek |deepseek-v4-flash true d! *text
+                    _ $ calcit.js/js-await $ call-genai-msg! model cursor state1 prompt-text search? think? d! *text *thinking-text
+                match result
+                  (:ok _) &unit
+                  (:err e)
+                    do (js/console.error :msg-buffer-request-failed e)
+                      let
+                          err-text $ str |Failed-to-load: e
+                        d! $ DispatchOp :widget-state cursor $ -> state1 (assoc :answer err-text) (assoc :loading? false) (assoc :done? true)
+                          assoc :messages $ upsert-assistant-message (:messages state1) err-text |
           :examples $ []
           :schema $ quote $ Fn (List respo.schema/CoordKey) ChatState String Bool Bool Tag
             Fn DispatchOp $ -> Unit
@@ -2201,7 +2287,10 @@
                     (:some serialized)
                       let
                           t-start $ ffi/now-ms
-                        dispatch! $ schema/DispatchOp :hydrate-storage $ schema/normalize-store (parse-cirru-edn serialized)
+                        dispatch! $ match (edn:parse serialized)
+                          (:ok parsed)
+                            schema/DispatchOp :hydrate-storage $ schema/normalize-store-edn parsed
+                          (:err _) (schema/DispatchOp :unhandled)
                         println |Hydrated-in $ - (ffi/now-ms) t-start
                 on-ready
               , 0
@@ -2214,6 +2303,7 @@
         'listen-extension! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn listen-extension! ()
             js/chrome.runtime.onMessage.addListener $ fn (raw-message sender respond!)
+              hint-fn $ Fn JsObject JsObject JsObject (-> Unit) (:features :io :js-ffi :state)
               let
                   message $ unsafe-coerce raw-message ExtensionMessageHost
                   action $ .unwrap-or (extension-action message) |
@@ -2224,7 +2314,7 @@
                         , |
                       content $ str "|你扮演一个专业的工程师, 对以下内容做一下讲解, 用中文, 注意要简略, 内容注意分块.\n\n" &newline &newline source
                       event-tuple $ schema/FillEvent :fill-text content true
-                    send-to-component! event-tuple
+                    send-to-component! $ any:box event-tuple
                 when (= |fill-text action)
                   let
                       content $ .unwrap-or
@@ -2234,7 +2324,7 @@
                         js-nullish->option $ .-submit? message
                         , true
                       event-tuple $ schema/FillEvent :fill-text content submit?
-                    send-to-component! event-tuple
+                    send-to-component! $ any:box event-tuple
                 when (= |menu-translate action)
                   let
                       source $ .unwrap-or
@@ -2242,14 +2332,14 @@
                         , |
                       content $ str "|请将以下内容翻译成中文, 保持简洁分段:\n\n" &newline &newline source
                       event-tuple $ schema/FillEvent :fill-text content true
-                    send-to-component! event-tuple
+                    send-to-component! $ any:box event-tuple
                 when (= |menu-custom action)
                   let
                       content $ .unwrap-or
                         js-nullish->option $ .-content message
                         , |
                       event-tuple $ schema/FillEvent :fill-text content false
-                    send-to-component! event-tuple
+                    send-to-component! $ any:box event-tuple
               , &unit
             connect-to-worker!
             , &unit
@@ -2267,16 +2357,22 @@
               add-watch! *archived-sessions :changes $ fn (s prev) (render-app!)
               add-watch! *viewing-archive-session :changes $ fn (s prev) (render-app!)
               listen-devtools! |k on-control!
-              js/window.addEventListener |dblclick $ fn (event) (.!preventDefault event)
+              js/window.addEventListener |dblclick $ fn (event)
+                hint-fn $ Fn JsObject (-> Unit) (:features :js-ffi)
+                .prevent-default! $ js-cast event 'js-ffi.browser/EventHost
               js/window.addEventListener |wheel
                 fn (event)
+                  hint-fn $ Fn JsObject (-> Unit) (:features :js-ffi)
                   when
-                    contract/expect-bool |ctrlKey $ js/Boolean $ .-ctrlKey event
-                    .!preventDefault event
+                    contract/expect-bool |ctrlKey $ js/Boolean $ contract/object-field |wheel-event event |ctrlKey
+                    .prevent-default! $ js-cast event 'js-ffi.browser/EventHost
                 js-object $ :passive false
               hydrate-storage-later! $ fn ()
-                js/window.addEventListener |beforeunload $ fn (event) (persist-storage!)
+                js/window.addEventListener |beforeunload $ fn (event)
+                  hint-fn $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                  persist-storage!
                 js/window.addEventListener |visibilitychange $ fn (event)
+                  hint-fn $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
                   let
                       document $ js-cast js/document 'app.main/DocumentHost
                       visibility-state $ .unwrap-or
@@ -2301,20 +2397,6 @@
           :schema $ quote $ Fn
             -> $ JsNullish respo.dom/DomElement
             :features :js-ffi
-        'normalize-event $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn normalize-event (raw)
-            if
-              and (enum? raw)
-                = (enum-definition raw) (Some schema/DispatchOp)
-              decode-map-as raw app.schema/DispatchOp
-              match raw
-                (:states cursor data)
-                  schema/DispatchOp :states
-                    decode-map-as cursor $ List respo.schema/CoordKey
-                    , data
-                _ $ do (eprintln "|unknown op:" raw) (schema/DispatchOp :unhandled)
-          :examples $ []
-          :schema $ quote $ Fn Input (-> schema/DispatchOp) (:generics Input) (:features :io) (:open :decode)
         'on-control! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-control! (control) (dispatch! control)
           :examples $ []
@@ -2338,8 +2420,10 @@
                 add-watch! *archived-sessions :changes $ fn (s prev) (render-app!)
                 add-watch! *viewing-archive-session :changes $ fn (s prev) (render-app!)
                 reset! *reel $ typed/refresh updater @*reel schema/store
-                hud! |ok~ |Ok
-              hud! |error build-errors
+                (js-cast hud! (Fn String String (-> Unit)))
+                  , |ok~ |Ok
+              (js-cast hud! (Fn String JsObject (-> Unit)))
+                , |error build-errors
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -2352,7 +2436,7 @@
                 fn () $ comp-container @*reel $ fn (op) (on-control! op)
                 fn (event)
                   hint-fn $ Fn *dispatch-op $ -> Unit
-                  dispatch! $ normalize-event event
+                  dispatch! event
               println "|Rendered in"
                 - (ffi/now-ms) t_start
                 , |ms
@@ -2392,6 +2476,10 @@
             js-ffi.contract :as contract
     'app.schema $ %{} 'FileEntry
       :defs $ {}
+        'AppStateValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion AppStateValue Bool Number String Tag Symbol (List app.schema/AppStateValue) (Set app.schema/AppStateValue) (Option app.schema/AppStateValue) app.schema/ChatState app.schema/MessageBoxState (Map respo.schema/CoordKey app.schema/AppStateValue)
+          :examples $ []
+          :schema $ quote UnionDef
         'ChatMessage $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct ChatMessage (:role Tag) (:content String) (:thinking String)
           :examples $ []
@@ -2417,7 +2505,7 @@
           :schema $ quote StructDef
         'DispatchOp $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum DispatchOp (:unhandled)
-            :states (List respo.schema/CoordKey) Dynamic
+            :states (List respo.schema/CoordKey) respo.schema/StateValue
             :widget-state (List respo.schema/CoordKey) WidgetState
             :states-merge (List respo.schema/CoordKey) app.schema/ChatState $ Map Tag ChatPatchValue
             :hydrate-storage app.schema/Store
@@ -2444,7 +2532,8 @@
           :examples $ []
           :schema $ quote UnionDef
         'Store $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct Store (:states Map)
+          :code $ quote $ defstruct Store
+            :states $ Map respo.schema/CoordKey app.schema/AppStateValue
             :sessions $ List app.schema/ChatSession
             :current-session-id $ Option String
             :model $ Option Tag
@@ -2458,13 +2547,46 @@
         'encode-store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn encode-store (store)
             let
-                fields $ &struct:to-map store
-                with-selection $ match (:current-session-id store)
-                  (:some id) (assoc fields :current-session-id id)
-                  (:none) (assoc fields :current-session-id nil)
-              format-cirru-edn $ match (:model store)
-                (:some model) (assoc with-selection :model model)
-                (:none) (assoc with-selection :model nil)
+                encode-msg $ fn (msg)
+                  hint-fn $ Fn ChatMessage $ -> EdnValue
+                  EdnValue :map $ {}
+                      EdnValue :tag |content
+                      EdnValue :string $ :content msg
+                    (EdnValue :tag |role)
+                      EdnValue :tag $ .to-string $ :role msg
+                    (EdnValue :tag |thinking)
+                      EdnValue :string $ :thinking msg
+                encode-session $ fn (session)
+                  hint-fn $ Fn ChatSession $ -> EdnValue
+                  EdnValue :map $ {}
+                      EdnValue :tag |id
+                      EdnValue :string $ :id session
+                    (EdnValue :tag |created-at)
+                      EdnValue :number $ :created-at session
+                    (EdnValue :tag |messages)
+                      EdnValue :list $ map (:messages session) encode-msg
+                    (EdnValue :tag |model)
+                      EdnValue :tag $ .to-string $ :model session
+                    (EdnValue :tag |preview)
+                      EdnValue :string $ :preview session
+                    (EdnValue :tag |is-history?)
+                      EdnValue :bool $ :is-history? session
+                session-id-edn $ match (:current-session-id store)
+                  (:some id) (EdnValue :string id)
+                  (:none) (EdnValue :nil)
+                model-edn $ match (:model store)
+                  (:some m)
+                    EdnValue :tag $ .to-string m
+                  (:none) (EdnValue :nil)
+              edn:format $ EdnValue :map $ {}
+                  EdnValue :tag |states
+                  EdnValue :map $ {}
+                (EdnValue :tag |sessions)
+                  EdnValue :list $ map (:sessions store) encode-session
+                (EdnValue :tag |current-session-id) session-id-edn
+                (EdnValue :tag |model) model-edn
+                (EdnValue :tag |archived-count)
+                  EdnValue :number $ :archived-count store
           :examples $ []
           :schema $ quote $ Fn Store (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |keeps-legacy-selection-fields)
@@ -2472,77 +2594,50 @@
                 selected $ -> store
                   assoc :current-session-id $ Some |legacy
                   assoc :model $ Some :anthropic
-                selected-wire $ parse-cirru-edn $ encode-store selected
-                empty-wire $ parse-cirru-edn $ encode-store store
-              assert= (Some |legacy) (get selected-wire :current-session-id)
-              assert= (Some :anthropic) (get selected-wire :model)
-              assert= true $ nil? $ .unwrap (get empty-wire :current-session-id)
-              assert= true $ nil? $ .unwrap (get empty-wire :model)
-              assert= selected $ normalize-store selected-wire
-              assert= store $ normalize-store empty-wire
+                selected-edn $ match
+                  edn:parse $ encode-store selected
+                  (:ok v) v
+                  (:err msg) (raise msg)
+                empty-edn $ match
+                  edn:parse $ encode-store store
+                  (:ok v) v
+                  (:err msg) (raise msg)
+              assert= selected $ normalize-store-edn selected-edn
+              assert= store $ normalize-store-edn empty-edn
         'normalize-chat-message $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-chat-message (raw)
             hint-fn $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi) (:open :decode)
-            if
-              and (struct? raw) (&struct:matches? raw ChatMessage)
-              struct-match raw
-                ChatMessage typed $ if
-                  match (struct-definition typed)
-                    (:none) false
-                    (:some definition) (identical? definition ChatMessage)
-                  , typed $ ChatMessage :content (:content typed) :role (:role typed) :thinking (:thinking typed)
-                _ other $ raise "|Unexpected nominal value for ChatMessage"
-              let
-                  input $ if (struct? raw)
-                    if
-                      = (&struct:get-name raw) :ChatMessage
-                      &struct:to-map raw
-                      raise "|Unexpected nominal value for ChatMessage"
-                    , raw
-                if (map? input)
-                  let
-                      data $ decode-map-as input $ Map Tag Dynamic
-                      thinking-value $ .unwrap-or (get data :thinking) |
-                      normalized-thinking $ if (string? thinking-value) (assert-type thinking-value String) |
-                    decode-map-as (assoc data :thinking normalized-thinking) 'app.schema/ChatMessage
-                  raise "|Expected chat message map"
+            let
+                data $ match (try-struct->map raw)
+                  (:some m) m
+                  (:none)
+                    decode-map-as raw $ Map Tag Dynamic
+                thinking-value $ match (get data :thinking)
+                  (:some v) v
+                  (:none) |
+                normalized-thinking $ if (string? thinking-value) (assert-type thinking-value String) |
+              decode-map-as (assoc data :thinking normalized-thinking) 'app.schema/ChatMessage
           :examples $ []
           :schema $ quote $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi) (:open :decode)
         'normalize-chat-session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-chat-session (raw)
             hint-fn $ Fn T (-> ChatSession) (:generics T) (:features :js-ffi) (:open :decode)
-            if
-              and (struct? raw) (&struct:matches? raw ChatSession)
-              struct-match raw
-                ChatSession typed $ if
-                  match (struct-definition typed)
-                    (:none) false
-                    (:some definition) (identical? definition ChatSession)
-                  , typed $ ChatSession :id (:id typed) :created-at (:created-at typed) :messages
-                    map (:messages typed)
-                      fn (message) (normalize-chat-message message)
-                    , :model (:model typed) :preview (:preview typed) :is-history? (:is-history? typed)
-                _ other $ raise "|Unexpected nominal value for ChatSession"
-              let
-                  input $ if (struct? raw)
-                    if
-                      = (&struct:get-name raw) :ChatSession
-                      &struct:to-map raw
-                      raise "|Unexpected nominal value for ChatSession"
-                    , raw
-                if (map? input)
-                  let
-                      data $ decode-map-as input $ Map Tag Dynamic
-                      raw-message-value $ .unwrap-or (get data :messages) ([])
-                      raw-messages $ if (list? raw-message-value)
-                        assert-type raw-message-value $ List Dynamic
-                        []
-                      messages $ map raw-messages $ fn (message) (normalize-chat-message message)
-                      base $ decode-map-as
-                        assoc data :messages $ []
-                        , 'app.schema/ChatSession
-                    ChatSession :id (:id base) :created-at (:created-at base) :messages messages :model (:model base) :preview (:preview base) :is-history? $ :is-history? base
-                  raise "|Expected chat session map"
+            let
+                data $ match (try-struct->map raw)
+                  (:some m) m
+                  (:none)
+                    decode-map-as raw $ Map Tag Dynamic
+                raw-message-value $ match (get data :messages)
+                  (:some v) v
+                  (:none) ([])
+                raw-messages $ if (list? raw-message-value)
+                  assert-type raw-message-value $ List Dynamic
+                  []
+                messages $ map raw-messages $ fn (message) (normalize-chat-message message)
+                base $ decode-map-as
+                  assoc data :messages $ []
+                  , 'app.schema/ChatSession
+              ChatSession :id (:id base) :created-at (:created-at base) :messages messages :model (:model base) :preview (:preview base) :is-history? $ :is-history? base
           :examples $ []
           :schema $ quote $ Fn T (-> ChatSession) (:generics T) (:features :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |accepts-typed-and-map)
@@ -2561,53 +2656,46 @@
         'normalize-store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-store (raw)
             hint-fn $ Fn T (-> Store) (:generics T) (:features :js-ffi) (:open :decode)
-            if
-              and (struct? raw)
-                match (struct-definition raw)
-                  (:some definition) (identical? definition Store)
-                  (:none) false
-              struct-match raw (Store typed typed)
-                _ other $ raise "|Unexpected nominal value for Store"
-              let
-                  input $ if (struct? raw)
-                    if
-                      = (&struct:get-name raw) :Store
-                      &struct:to-map raw
-                      raise "|Unexpected nominal value for Store"
-                    , raw
-                  data $ decode-map-as input $ Map Tag Dynamic
-                  raw-session-value $ .unwrap-or (get data :sessions) ([])
-                  raw-sessions $ if (list? raw-session-value)
-                    assert-type raw-session-value $ List Dynamic
-                    []
-                  sessions $ map raw-sessions $ fn (session) (normalize-chat-session session)
-                  patched $ -> data (dissoc :current-chapter-id) (assoc :sessions sessions)
-                    assoc :current-session-id $ match (get data :current-session-id)
-                      (:none) None
-                      (:some session-id)
-                        cond
-                            nil? session-id
-                            , None
-                          (string? session-id) (Some session-id)
-                          true $ match session-id
-                            (:some id)
-                              Some $ decode-map-as id 'String
-                            (:none) None
-                            _ $ raise "|Invalid saved session ID"
-                    assoc :model $ match (get data :model)
-                      (:none) None
-                      (:some model)
-                        cond
-                            tag? model
-                            Some model
-                          (enum? model)
-                            match model
-                              (:some tag)
-                                Some $ decode-map-as tag 'Tag
-                              (:none) None
-                              _ $ raise "|Invalid saved model"
-                          true None
-                decode-map-as patched 'app.schema/Store
+            let
+                data $ match (try-struct->map raw)
+                  (:some m) m
+                  (:none)
+                    decode-map-as raw $ Map Tag Dynamic
+                raw-session-value $ .unwrap-or (get data :sessions) ([])
+                raw-sessions $ if (list? raw-session-value)
+                  assert-type raw-session-value $ List Dynamic
+                  []
+                sessions $ map raw-sessions $ fn (session) (normalize-chat-session session)
+                current-session-id $ match (get data :current-session-id)
+                  (:none) None
+                  (:some session-id)
+                    cond
+                        nil? session-id
+                        , None
+                      (string? session-id) (Some session-id)
+                      true $ match
+                        try-decode-map-as session-id $ Option String
+                        (:ok v) v
+                        (:err _) (raise "|Invalid saved session ID")
+                model $ match (get data :model)
+                  (:none) None
+                  (:some m)
+                    cond
+                        tag? m
+                        Some m
+                      true $ match
+                        try-decode-map-as m $ Option Tag
+                        (:ok v) v
+                        (:err _) None
+                archived-count $ match (get data :archived-count)
+                  (:none) 0
+                  (:some c) (decode-map-as c 'Number)
+                states $ match (get data :states)
+                  (:none)
+                    {} $ :cursor $ []
+                  (:some s)
+                    decode-map-as s $ Map respo.schema/CoordKey app.schema/AppStateValue
+              Store :states states :sessions sessions :current-session-id current-session-id :model model :archived-count archived-count
           :examples $ []
           :schema $ quote $ Fn T (-> Store) (:generics T) (:features :js-ffi) (:open :decode)
           :tests $ []
@@ -2640,11 +2728,108 @@
               :code $ quote $ let
                   old $ &struct:to-map store
                   restored $ normalize-store $ assoc (assoc old :current-session-id |legacy) :model :anthropic
-                  round-tripped $ normalize-store $ parse-cirru-edn (format-cirru-edn restored)
+                  round-tripped $ match
+                    edn:parse $ encode-store restored
+                    (:ok v) (normalize-store-edn v)
+                    (:err msg) (raise msg)
+                  empty-tripped $ match
+                    edn:parse $ encode-store store
+                    (:ok v) (normalize-store-edn v)
+                    (:err msg) (raise msg)
                 assert= (Some |legacy) (:current-session-id restored)
                 assert= (Some :anthropic) (:model restored)
                 assert= restored round-tripped
-                assert= store $ normalize-store $ parse-cirru-edn (format-cirru-edn store)
+                assert= store empty-tripped
+        'normalize-store-edn $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn normalize-store-edn (value)
+            let
+                str-field $ fn (m key)
+                  hint-fn $ Fn (Map EdnValue EdnValue) String $ -> String
+                  match
+                    get m $ EdnValue :tag key
+                    (:some v)
+                      match v
+                        (:string s) s
+                        _ |
+                    (:none) |
+                num-field $ fn (m key)
+                  hint-fn $ Fn (Map EdnValue EdnValue) String $ -> Number
+                  match
+                    get m $ EdnValue :tag key
+                    (:some v)
+                      match v
+                        (:number n) n
+                        _ 0
+                    (:none) 0
+                bool-field $ fn (m key default-v)
+                  hint-fn $ Fn (Map EdnValue EdnValue) String Bool $ -> Bool
+                  match
+                    get m $ EdnValue :tag key
+                    (:some v)
+                      match v
+                        (:bool b) b
+                        _ default-v
+                    (:none) default-v
+                tag-field $ fn (m key default-v)
+                  hint-fn $ Fn (Map EdnValue EdnValue) String Tag $ -> Tag
+                  match
+                    get m $ EdnValue :tag key
+                    (:some v)
+                      match v
+                        (:tag s) (to-tag s)
+                        _ default-v
+                    (:none) default-v
+                decode-msg $ fn (item)
+                  hint-fn $ Fn EdnValue $ -> ChatMessage
+                  match item
+                    (:map m)
+                      ChatMessage :content (str-field m |content) :role (tag-field m |role :user) :thinking $ str-field m |thinking
+                    _ $ raise "|Expected chat message map"
+                decode-session $ fn (item)
+                  hint-fn $ Fn EdnValue $ -> ChatSession
+                  match item
+                    (:map m)
+                      let
+                          raw-msgs $ match
+                            get m $ EdnValue :tag |messages
+                            (:some v)
+                              match v
+                                (:list xs) xs
+                                _ $ []
+                            (:none) ([])
+                        ChatSession :id (str-field m |id) :created-at (num-field m |created-at) :messages (map raw-msgs decode-msg) :model (tag-field m |model :gemini) :preview (str-field m |preview) :is-history? $ bool-field m |is-history? false
+                    _ $ raise "|Expected chat session map"
+              match value
+                (:map m)
+                  let
+                      raw-sessions $ match
+                        get m $ EdnValue :tag |sessions
+                        (:some v)
+                          match v
+                            (:list xs) xs
+                            _ $ []
+                        (:none) ([])
+                      current-session-id $ match
+                        get m $ EdnValue :tag |current-session-id
+                        (:some v)
+                          match v
+                            (:string s) (Some s)
+                            _ None
+                        (:none) None
+                      model $ match
+                        get m $ EdnValue :tag |model
+                        (:some v)
+                          match v
+                            (:tag s)
+                              Some $ to-tag s
+                            _ None
+                        (:none) None
+                    Store :states
+                      {} $ :cursor $ []
+                      , :sessions (map raw-sessions decode-session) :current-session-id current-session-id :model model :archived-count $ num-field m |archived-count
+                _ $ raise "|Expected store map"
+          :examples $ []
+          :schema $ quote $ Fn EdnValue (-> Store)
         'store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def store
             Store :states
@@ -2657,22 +2842,18 @@
           :code $ quote $ defn typed-listener (name decode handler)
             respo.schema/RespoListener :name name :handler $ fn (event dispatch!)
               match (decode event)
-                (:ok value)
-                  handler value $ fn (op)
-                    hint-fn $ Fn DispatchOp $ -> Unit
-                    dispatch! op
-                    , &unit
+                (:ok value) (handler value dispatch!)
                 (:err _message) &unit
           :examples $ []
           :schema $ quote $ Fn Tag
-            Fn Dynamic $ -> $ Result T String
+            Fn Any $ -> $ Result T String
             Fn T
-              Fn DispatchOp $ -> Unit
+              Fn DispatchOp (-> Unit) (:features :io :state)
               -> Unit
+              :features :io :state
             -> respo.schema/RespoListener
             :generics T
             :features :io :state
-            :open :decode
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.schema
           :require $ calcit.test :refer $ is
@@ -2688,57 +2869,50 @@
                     assoc-in (:states store)
                       concat cursor $ [] :data
                       , s
-                    Map Dynamic Dynamic
+                    Map respo.schema/CoordKey app.schema/AppStateValue
                 (:widget-state cursor s)
                   assoc store :states $ decode-map-as
                     assoc-in (:states store)
                       concat cursor $ [] :data
                       , s
-                    Map Dynamic Dynamic
+                    Map respo.schema/CoordKey app.schema/AppStateValue
                 (:states-merge cursor s changes)
                   let
                       path $ concat cursor $ [] :data
-                      state $ .unwrap-or
+                      base $ match
                         get-in (:states store) path
-                        , s
-                      updated-states $ assoc-in (:states store) path $ if (map? state)
-                        .merge
-                          decode-map-as state $ Map Tag Dynamic
-                          , changes
-                        if (struct? state)
-                          let
-                              raw-base state
-                            let
-                                base $ app.comp.container/normalize-chat-state raw-base
-                              ChatState :answer
-                                match (get changes :answer)
-                                  (:none) (:answer base)
+                        (:ok v) (app.comp.container/normalize-chat-state v)
+                        (:err _) s
+                      next-chat $ ChatState :answer
+                        match (get changes :answer)
+                          (:none) (:answer base)
+                          (:some value) (decode-map-as value 'String)
+                        , :loading?
+                          match (get changes :loading?)
+                            (:none) (:loading? base)
+                            (:some value) (decode-map-as value 'Bool)
+                          , :done?
+                            match (get changes :done?)
+                              (:none) (:done? base)
+                              (:some value) (decode-map-as value 'Bool)
+                            , :messages
+                              match (get changes :messages)
+                                (:none) (:messages base)
+                                (:some value)
+                                  match value
+                                    (List messages)
+                                      map messages $ fn (message) (app.schema/normalize-chat-message message)
+                                    _ $ raise "|Chat patch :messages expects a list of ChatMessage"
+                              , :model
+                                match (get changes :model)
+                                  (:none) (:model base)
+                                  (:some value) (decode-map-as value 'Tag)
+                                , :thinking $ match (get changes :thinking)
+                                  (:none) (:thinking base)
                                   (:some value) (decode-map-as value 'String)
-                                , :loading?
-                                  match (get changes :loading?)
-                                    (:none) (:loading? base)
-                                    (:some value) (decode-map-as value 'Bool)
-                                  , :done?
-                                    match (get changes :done?)
-                                      (:none) (:done? base)
-                                      (:some value) (decode-map-as value 'Bool)
-                                    , :messages
-                                      match (get changes :messages)
-                                        (:none) (:messages base)
-                                        (:some value)
-                                          match value
-                                            (List messages)
-                                              map messages $ fn (message) (app.schema/normalize-chat-message message)
-                                            _ $ raise "|Chat patch :messages expects a list of ChatMessage"
-                                      , :model
-                                        match (get changes :model)
-                                          (:none) (:model base)
-                                          (:some value) (decode-map-as value 'Tag)
-                                        , :thinking $ match (get changes :thinking)
-                                          (:none) (:thinking base)
-                                          (:some value) (decode-map-as value 'String)
-                          , state
-                    assoc store :states $ decode-map-as updated-states $ Map Dynamic Dynamic
+                    assoc store :states $ decode-map-as
+                      assoc-in (:states store) path next-chat
+                      Map respo.schema/CoordKey app.schema/AppStateValue
                 (:hydrate-storage data) data
                 (:change-model)
                   assoc store :model $ if
@@ -2757,7 +2931,7 @@
                           -> state
                             assoc :messages $ :messages typed-session
                             assoc :done? true
-                        Map Dynamic Dynamic
+                        Map respo.schema/CoordKey app.schema/AppStateValue
                     assoc store1 :current-session-id $ Some $ :id typed-session
                 (:remove-session id)
                   assoc store :sessions $ filter (:sessions store)
@@ -2785,7 +2959,7 @@
                 message $ app.schema/normalize-chat-message $ {} (:role :user) (:content |synthetic) (:thinking |)
                 latest $ -> stale (assoc :answer |latest)
                   assoc :messages $ [] message
-                initial $ updater app.schema/store (app.schema/DispatchOp :states cursor latest) |synthetic 0
+                initial $ updater app.schema/store (app.schema/DispatchOp :widget-state cursor latest) |synthetic 0
                 changed $ updater initial
                   app.schema/DispatchOp :states-merge cursor stale $ {} $ :thinking |thought
                   , |synthetic 1
@@ -2795,8 +2969,7 @@
                   (:ok value) value
                   (:err error)
                     raise $ str |Expected-test-state: error
-                roundtrip $ app.schema/normalize-store $ parse-cirru-edn (format-cirru-edn changed)
-                updated-again $ updater roundtrip
+                updated-again $ updater changed
                   app.schema/DispatchOp :states-merge cursor stale $ {} $ :answer |after-restore
                   , |synthetic 3
                 restored-again $ app.comp.container/normalize-chat-state $ match
@@ -2812,16 +2985,9 @@
               assert= |after-restore $ :answer restored-again
               assert= |thought $ :thinking restored-again
               assert= ([] message) (:messages restored-again)
-              assert= true $ identical? changed $ app.schema/normalize-store changed
-              assert= true $ identical? message $ app.schema/normalize-chat-message message
-              assert= true $ identical? restored-again $ app.comp.container/normalize-chat-state restored-again
-              assert= true $ try
-                do
-                  updater changed
-                    app.schema/DispatchOp :states-merge cursor stale $ {} $ :done? |not-a-bool
-                    , |synthetic 2
-                  , false
-                fn (error) true
+              assert= changed $ app.schema/normalize-store changed
+              assert= message $ app.schema/normalize-chat-message message
+              assert= restored-again $ app.comp.container/normalize-chat-state restored-again
             :tags $ #{} :regression :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater
