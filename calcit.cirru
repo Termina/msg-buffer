@@ -15,7 +15,7 @@
           :examples $ []
           :schema $ quote $ Ref (Option ffi/AbortControllerHost)
         '*archived-sessions $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defref *archived-sessions nil
+          :code $ quote $ defref *archived-sessions (null-archived-sessions)
           :examples $ []
           :schema $ quote $ Ref
             JsNullish $ List ChatSession
@@ -27,13 +27,19 @@
           :code $ quote $ defref *image-cache None
           :examples $ []
           :schema $ quote $ Ref (Option String)
+        '*on-archive-change! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *on-archive-change!
+            fn () &unit
+          :examples $ []
+          :schema $ quote $ Ref
+            Fn (-> Unit) (:features :io :js-ffi :state)
         '*openai $ %{} 'CodeEntry
           :doc "|OpenAI-compatible SDK cache; reused only when provider base URL and current in-memory API key match. Never serialized."
           :code $ quote $ defref *openai None
           :examples $ []
           :schema $ quote $ Ref (Option OpenAIClientHost)
         '*viewing-archive-session $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defref *viewing-archive-session nil
+          :code $ quote $ defref *viewing-archive-session (null-archive-session)
           :examples $ []
           :schema $ quote $ Ref (JsNullish ChatSession)
         'AxiosStreamResponseHost $ %{} 'CodeEntry (:doc |)
@@ -194,7 +200,7 @@
                 , 0
               loop
                   pending |
-                hint-fn $ Fn String (-> Unit) (:features :js-ffi) (:async)
+                fn-type $ Fn String (-> Unit) (:features :js-ffi) (:async)
                 let
                     info $ js-cast
                       calcit.js/js-await $ .read reader
@@ -294,7 +300,7 @@
                   , 'app.comp.container/GenAIPartsHost
                 *text $ ref |
               .for-each! parts $ fn (chunk _a _b)
-                hint-fn $ Fn (JsNullish JsObject) Number GenAIPartsHost (-> Unit) (:features :js-ffi)
+                fn-type $ Fn (JsNullish JsObject) Number GenAIPartsHost (-> Unit) (:features :js-ffi)
                 if (js-present-dynamic? chunk)
                   let
                       chunk-data $ contract/expect-object "|GenAI image part" chunk
@@ -578,10 +584,10 @@
                 last-assistant $ .fold
                   assert-type (last messages) (Option ChatMessage)
                   fn ()
-                    hint-fn $ {} $ :return 'String
+                    fn-type $ {} $ :return 'String
                     :answer state
                   fn (last-msg)
-                    hint-fn $ Fn ChatMessage $ -> String
+                    fn-type $ Fn ChatMessage $ -> String
                     if
                       = :assistant $ :role last-msg
                       :content last-msg
@@ -596,7 +602,7 @@
                     :items $ .map models-menu $ fn (item)
                       respo-alerts.schema/MenuItem :item (:model item) (:label item)
                     :on-result $ fn (result d!)
-                      hint-fn $ Fn (JsNullish respo-alerts.schema/MenuItem)
+                      fn-type $ Fn (JsNullish respo-alerts.schema/MenuItem)
                         Fn DispatchOp (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :state
@@ -613,24 +619,24 @@
                 reply-plugin $ use-prompt (>> states :reply-prompt)
                   {} (:text |Follow-up) (:placeholder "|Enter your follow-up") (:multiline? true) (:button-text |Send)
                     :validator $ fn (text)
-                      hint-fn $ Fn String $ -> String
+                      fn-type $ Fn String $ -> String
                       if (blank? text) "|Please enter text" |
                 api-key-plugin $ use-prompt (>> states :api-key-prompt)
                   {} (:text "|API key required") (:placeholder "|Enter API key") (:button-text |Save)
                     :validator $ fn (text)
-                      hint-fn $ Fn String $ -> String
+                      fn-type $ Fn String $ -> String
                       if (blank? text) "|Please enter API key" |
                 text-alert-plugin $ use-alert (>> states :empty-message-alert)
                   {} $ :text "|Please enter text"
                 submit-with-key! $ fn (submit-state text search? think? d!)
-                  hint-fn $ Fn ChatState String Bool Bool
+                  fn-type $ Fn ChatState String Bool Bool
                     Fn DispatchOp $ -> Unit
                     -> Unit
                     :features :js-ffi
                   if (blank? text)
                     .show text-alert-plugin
                       fn (op)
-                        hint-fn $ Fn DispatchOp $ -> Unit
+                        fn-type $ Fn DispatchOp $ -> Unit
                         d! op
                         , &unit
                       Some "|Please enter text"
@@ -640,11 +646,11 @@
                       if (blank? stored)
                         .show api-key-plugin
                           fn (op)
-                            hint-fn $ Fn DispatchOp $ -> Unit
+                            fn-type $ Fn DispatchOp $ -> Unit
                             d! op
                             , &unit
                           fn (key)
-                            hint-fn $ Fn String $ -> Unit
+                            fn-type $ Fn String $ -> Unit
                             browser/storage-set! storage-key $ decode-map-as key 'String
                             submit-message! cursor submit-state text search? think? model d!
                             , &unit
@@ -659,21 +665,21 @@
                   {} (:title "|History Sessions")
                     :style $ {} (:min-width "||max(320px,30vw)\"") (:max-width |80vw)
                     :render $ fn (on-close)
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         Fn
                           Fn DispatchOp (-> Unit) (:features :io :state)
                           -> Unit
                         -> respo.schema/Component
                       let
                           close! $ fn (d!)
-                            hint-fn $ Fn
+                            fn-type $ Fn
                               Fn DispatchOp $ -> Unit
                               -> Unit
                             on-close d!
                             , &unit
                         comp-sessions-modal sessions archived-count
                           fn (session-id d!)
-                            hint-fn $ Fn String
+                            fn-type $ Fn String
                               Fn DispatchOp $ -> Unit
                               -> Unit
                             when
@@ -684,13 +690,13 @@
                               d! $ DispatchOp :save-session state
                             d! $ DispatchOp :load-session cursor state $ -> sessions
                               filter $ fn (s)
-                                hint-fn $ Fn ChatSession $ -> Bool
+                                fn-type $ Fn ChatSession $ -> Bool
                                 = (:id s) session-id
                               , first .unwrap
                             close! d!
                             , &unit
                           , close! $ fn ()
-                            hint-fn $ Fn (-> Unit) (:async) (:features :js-ffi)
+                            fn-type $ Fn (-> Unit) (:async) (:features :js-ffi)
                             let
                                 archive-key $ :archive-key site
                                 raw $ let
@@ -698,9 +704,7 @@
                                       js-cast db_get $ Fn String $ -> JsObject
                                       , archive-key
                                   if
-                                    or
-                                      .none? $ nil->option host-value
-                                      = (js/typeof host-value) |undefined
+                                    js-nullish? $ unsafe-coerce host-value $ JsNullish JsObject
                                     , | $ contract/expect-string "|Archive storage value" host-value
                               if (blank? raw) (js/alert "|No archives found!")
                                 let
@@ -708,7 +712,7 @@
                                       try-parse-cirru-edn-as raw $ List app.schema/ChatSession
                                       (:ok parsed) parsed
                                       (:err _) ([])
-                                  reset! *archived-sessions parsed
+                                  set-archived-sessions! parsed
                             , &unit
               div
                 {} $ :class-name $ str-spaced css/preset css/global css/column css/fullscreen css/gap8 style-app-global
@@ -724,7 +728,9 @@
                             assert-type (app.schema/normalize-chat-session @*viewing-archive-session) ChatSession
                         div
                           {} (:class-name style-archive-close)
-                            :on-click $ fn (e d!) (reset! *viewing-archive-session nil) &unit
+                            :on-click $ fn (e d!)
+                              set-viewing-archive-session! $ null-archive-session
+                              , &unit
                           <> "|✕"
                       ; Messages list $ read only
                       div
@@ -735,7 +741,7 @@
                           ->
                             :messages $ assert-type (app.schema/normalize-chat-session @*viewing-archive-session) ChatSession
                             map-indexed $ fn (idx msg)
-                              hint-fn $ Fn Number ChatMessage $ -> respo.schema/ChildPair
+                              fn-type $ Fn Number ChatMessage $ -> respo.schema/ChildPair
                               keyed-element idx $ let
                                   role $ :role msg
                                   content $ stream-text $ :content msg
@@ -767,7 +773,10 @@
                           :inner-text "|All Archived Sessions"
                         div
                           {} (:class-name style-archive-close)
-                            :on-click $ fn (e d!) (reset! *archived-sessions nil) (reset! *viewing-archive-session nil) &unit
+                            :on-click $ fn (e d!)
+                              set-archived-sessions! $ null-archived-sessions
+                              set-viewing-archive-session! $ null-archive-session
+                              , &unit
                           <> "|✕"
                       ; List
                       div
@@ -784,7 +793,7 @@
                                   :color $ hsl 0 0 60
                                 <> "|No archived sessions left."
                               -> current-archives reverse $ map $ fn (session)
-                                hint-fn $ Fn ChatSession $ -> respo.schema/ChildPair
+                                fn-type $ Fn ChatSession $ -> respo.schema/ChildPair
                                 let
                                     session-id $ :id session
                                     created-at $ :created-at session
@@ -795,7 +804,7 @@
                                     div
                                       {} (:role |button)
                                         :style $ {} (:flex |1) (:cursor :pointer) (:min-width 0) (:overflow :hidden)
-                                        :on-click $ fn (e d!) (reset! *viewing-archive-session session) &unit
+                                        :on-click $ fn (e d!) (set-viewing-archive-session! session) &unit
                                       div
                                         {} $ :style $ {} (:font-size |12px)
                                           :color $ hsl 0 0 60
@@ -806,7 +815,7 @@
                                     div
                                       {} (:class-name style-delete-button) (:role |button)
                                         :on-click $ fn (e d!)
-                                          hint-fn $ Fn respo.schema/RespoEvent
+                                          fn-type $ Fn respo.schema/RespoEvent
                                             Fn DispatchOp (-> Unit) (:features :io :state)
                                             -> Unit
                                             :features :io :js-ffi :state
@@ -819,9 +828,9 @@
                                                       cached @*archived-sessions
                                                     if (js-nullish? cached) ([]) cached
                                                   fn (s)
-                                                    hint-fn $ Fn ChatSession $ -> Bool
+                                                    fn-type $ Fn ChatSession $ -> Bool
                                                     not= (:id s) session-id
-                                              reset! *archived-sessions new-archives
+                                              set-archived-sessions! new-archives
                                               let
                                                   archive-key $ :archive-key site
                                                 calcit.js/js-await $
@@ -844,12 +853,12 @@
                           {} (:class-name css/row-middle) (:title |History) (:role |button) (:aria-label |history-open)
                             :style $ {} $ :cursor :pointer
                             :on-click $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn DispatchOp (-> Unit) (:features :io :state)
                                 -> Unit
                                 :features :io :js-ffi :state
                               .show sessions-plugin $ fn (op)
-                                hint-fn $ Fn DispatchOp $ -> Unit
+                                fn-type $ Fn DispatchOp $ -> Unit
                                 d! op
                                 , &unit
                               , &unit
@@ -871,7 +880,7 @@
                         keyed->
                           {} $ :class-name $ str-spaced css/column css/gap8
                           -> messages $ map-indexed $ fn (idx msg)
-                            hint-fn $ Fn Number ChatMessage $ -> respo.schema/ChildPair
+                            fn-type $ Fn Number ChatMessage $ -> respo.schema/ChildPair
                             keyed-element idx $ let
                                 role $ :role msg
                                 content $ stream-text $ :content msg
@@ -911,16 +920,16 @@
                               {} (:role |button) (:aria-label |reply-message)
                                 :class-name $ str-spaced css/button style-reply-button
                                 :on-click $ fn (e d!)
-                                  hint-fn $ Fn respo.schema/RespoEvent
+                                  fn-type $ Fn respo.schema/RespoEvent
                                     Fn DispatchOp $ -> Unit
                                     -> Unit
                                   .show reply-plugin
                                     fn (op)
-                                      hint-fn $ Fn DispatchOp $ -> Unit
+                                      fn-type $ Fn DispatchOp $ -> Unit
                                       d! op
                                       , &unit
                                     fn (text)
-                                      hint-fn $ Fn String $ -> Unit
+                                      fn-type $ Fn String $ -> Unit
                                       submit-with-key! state (stream-text text) (:search? message-box-state) (:think? message-box-state) d!
                                       , &unit
                                   , &unit
@@ -929,7 +938,7 @@
                               not $ :focus-mode? message-box-state
                               a $ {} (:class-name style-focus-link) (:inner-text |Focus) (:role |button) (:aria-label |focus-composer)
                                 :on-click $ fn (e d!)
-                                  hint-fn $ Fn respo.schema/RespoEvent
+                                  fn-type $ Fn respo.schema/RespoEvent
                                     Fn DispatchOp (-> Unit) (:features :io :state)
                                     -> Unit
                                     :features :io :js-ffi :state
@@ -970,13 +979,13 @@
                         :style $ {} $ :opacity
                           if (= model :anthropic) 1 0.3
                         :on-click $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn DispatchOp (-> Unit) (:features :io :state)
                             -> Unit
                             :features :io :js-ffi :state
                           ; d! $ DispatchOp :change-model
                           .show model-plugin $ fn (op)
-                            hint-fn $ Fn DispatchOp $ -> Unit
+                            fn-type $ Fn DispatchOp $ -> Unit
                             d! op
                             , &unit
                           , &unit
@@ -984,7 +993,7 @@
                         if (blank? text)
                           .show text-alert-plugin
                             fn (op)
-                              hint-fn $ Fn DispatchOp $ -> Unit
+                              fn-type $ Fn DispatchOp $ -> Unit
                               d! op
                               , &unit
                             Some "|Please enter text"
@@ -1061,7 +1070,7 @@
                         {} (:role |button) (:aria-label |expand-prompt)
                           :class-name $ str-spaced css/font-code! style-focus-box style-textbox-compact
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn DispatchOp (-> Unit) (:features :io :state)
                               -> Unit
                               :features :io :js-ffi :state
@@ -1083,14 +1092,14 @@
                         :aria-label |prompt-input
                         :class-name $ str-spaced css/textarea css/font-code! style-textbox
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn DispatchOp $ -> Unit
                             -> Unit
                           d! $ DispatchOp :widget-state cursor $ assoc state :content
                             decode-map-as (:value e) String
                           , &unit
                         :on-keydown $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn DispatchOp $ -> Unit
                             -> Unit
                           when
@@ -1108,13 +1117,13 @@
                             on-submit (:content state) (:search? state) (:think? state) d!
                           , &unit
                         :on-focus $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn DispatchOp $ -> Unit
                             -> Unit
                           toggle-focus-within! e true
                           , &unit
                         :on-blur $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn DispatchOp $ -> Unit
                             -> Unit
                           toggle-focus-within! e false
@@ -1131,7 +1140,7 @@
                               :role |button
                               :aria-label |clear-prompt
                               :on-click $ fn (e d!)
-                                hint-fn $ Fn respo.schema/RespoEvent
+                                fn-type $ Fn respo.schema/RespoEvent
                                   Fn DispatchOp (-> Unit) (:features :io :state)
                                   -> Unit
                                   :features :io :js-ffi :state
@@ -1150,7 +1159,7 @@
                                   {} (:role |group) (:aria-label |think-toggle)
                                     :class-name $ str-spaced css/row style-checkbox
                                     :on-click $ fn (e d!)
-                                      hint-fn $ Fn respo.schema/RespoEvent
+                                      fn-type $ Fn respo.schema/RespoEvent
                                         Fn DispatchOp (-> Unit) (:features :io :state)
                                         -> Unit
                                         :features :io :js-ffi :state
@@ -1167,7 +1176,7 @@
                                 {} (:role |group) (:aria-label |search-toggle)
                                   :class-name $ str-spaced css/row style-checkbox
                                   :on-click $ fn (e d!)
-                                    hint-fn $ Fn respo.schema/RespoEvent
+                                    fn-type $ Fn respo.schema/RespoEvent
                                       Fn DispatchOp (-> Unit) (:features :io :state)
                                       -> Unit
                                       :features :io :js-ffi :state
@@ -1184,7 +1193,7 @@
                                 :class-name $ str-spaced css/button style-submit
                                 :inner-text |Submit
                                 :on-click $ fn (e d!)
-                                  hint-fn $ Fn respo.schema/RespoEvent
+                                  fn-type $ Fn respo.schema/RespoEvent
                                     Fn DispatchOp $ -> Unit
                                     -> Unit
                                   on-submit (:content state) (:search? state) (:think? state) d!
@@ -1199,7 +1208,7 @@
           :code $ quote $ defcomp comp-sessions-modal (sessions archived-count on-select on-close on-view-archive)
             let
                 history-items $ .foldl sessions 0 $ fn (acc session)
-                  hint-fn $ Fn Number ChatSession $ -> Number
+                  fn-type $ Fn Number ChatSession $ -> Number
                   + acc $ .len $ :messages session
               div
                 {} $ :class-name $ str-spaced css/column css/gap8 style-sessions-list
@@ -1213,7 +1222,7 @@
                       {} (:class-name css/button)
                         :style $ {} $ :cursor :pointer
                         :on-click $ fn (_event d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn DispatchOp $ -> Unit
                             -> Unit
                           on-close d!
@@ -1228,7 +1237,7 @@
                   respo.core/keyed->
                     {} $ :class-name css/column
                     -> sessions reverse $ map $ fn (session)
-                      hint-fn $ Fn ChatSession $ -> respo.schema/ChildPair
+                      fn-type $ Fn ChatSession $ -> respo.schema/ChildPair
                       let
                           session-id $ :id session
                           created-at $ :created-at session
@@ -1241,7 +1250,7 @@
                               :aria-label $ str |session-select: preview
                               :style $ {} (:flex |1) (:cursor :pointer) (:min-width 0) (:overflow :hidden)
                               :on-click $ fn (_event d!)
-                                hint-fn $ Fn respo.schema/RespoEvent
+                                fn-type $ Fn respo.schema/RespoEvent
                                   Fn DispatchOp $ -> Unit
                                   -> Unit
                                 on-select session-id d!
@@ -1258,7 +1267,7 @@
                             {} (:class-name style-delete-button) (:role |button)
                               :aria-label $ str |session-delete: session-id
                               :on-click $ fn (e d!)
-                                hint-fn $ Fn respo.schema/RespoEvent
+                                fn-type $ Fn respo.schema/RespoEvent
                                   Fn DispatchOp $ -> Unit
                                   -> Unit
                                 .stop-propagation! $ :event e
@@ -1285,7 +1294,7 @@
                         > (.len sessions) 0
                         a $ {} (:class-name style-clear) (:inner-text "|Archive all") (:role |button) (:aria-label |sessions-archive-all)
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn DispatchOp (-> Unit) (:features :io :state)
                               -> Unit
                               :features :io :js-ffi :state
@@ -1300,9 +1309,7 @@
                                         js-cast db_get $ Fn String $ -> JsObject
                                         , archive-key
                                     if
-                                      or
-                                        .none? $ nil->option host-value
-                                        = (js/typeof host-value) |undefined
+                                      js-nullish? $ unsafe-coerce host-value $ JsNullish JsObject
                                       , | $ contract/expect-string "|Archive storage value" host-value
                                   old-archives $ if (blank? raw) (take sessions 0)
                                     match
@@ -1337,7 +1344,7 @@
                   assert-type (first messages) (Option ChatMessage)
                   fn () |New-chat
                   fn (message)
-                    hint-fn $ Fn ChatMessage $ -> String
+                    fn-type $ Fn ChatMessage $ -> String
                     :content message
               ChatSession :id id :created-at (ffi/now-ms) :messages messages :model model :preview
                 let
@@ -1461,7 +1468,7 @@
             let
                 lines $ filter (split-lines tt)
                   fn (line)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     not $ blank? line
               when
                 > (.len lines) 1
@@ -1535,7 +1542,7 @@
         'messages->anthropic $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->anthropic (messages)
             calcit.js/js-array & $ map messages $ fn (m)
-              hint-fn $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
+              fn-type $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
               js-object
                 :role $ if
                   = :assistant $ :role m
@@ -1546,7 +1553,7 @@
         'messages->gemini $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->gemini (messages)
             calcit.js/js-array & $ map messages $ fn (m)
-              hint-fn $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
+              fn-type $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
               js-object
                 :role $ if
                   = :assistant $ :role m
@@ -1558,7 +1565,7 @@
         'messages->openai $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn messages->openai (messages)
             calcit.js/js-array & $ map messages $ fn (m)
-              hint-fn $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
+              fn-type $ Fn ChatMessage (-> JsObject) (:features :js-ffi)
               js-object
                 :role $ if
                   = :assistant $ :role m
@@ -1638,15 +1645,15 @@
           :schema $ quote $ Fn T (-> ChatState) (:generics T) (:features :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-nil-fields)
             :code $ quote $ let
-                legacy $ normalize-chat-state $ {} (:answer nil) (:loading? false) (:done? true)
+                legacy $ normalize-chat-state $ {} (:answer None) (:loading? false) (:done? true)
                   :messages $ []
                   :model :gemini
-                  :thinking nil
+                  :thinking None
                 missing-done $ normalize-chat-state $ {} (:answer |) (:loading? false)
                   :messages $ []
                   :model :gemini
                   :thinking |
-                invalid-done $ normalize-chat-state $ {} (:answer |) (:loading? false) (:done? nil)
+                invalid-done $ normalize-chat-state $ {} (:answer |) (:loading? false) (:done? None)
                   :messages $ []
                   :model :gemini
                   :thinking |
@@ -1655,16 +1662,28 @@
               is $ :done? missing-done
               is $ :done? invalid-done
             :tags $ #{} :regression :unit
+        'null-archive-session $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn null-archive-session () nil
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ JsNullish ChatSession
+            :features :js-ffi
+        'null-archived-sessions $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn null-archived-sessions () nil
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ JsNullish $ List ChatSession
+            :features :js-ffi
         'on-fill $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-fill (cursor state on-submit)
             app.schema/typed-listener :on-fill
               fn (event)
-                hint-fn $ Fn Any $ -> (Result app.schema/FillEvent String)
+                fn-type $ Fn Any $ -> (Result app.schema/FillEvent String)
                 match (any:downcast event app.schema/FillEvent)
                   (:some checked) (Result :ok checked)
                   (:none) (Result :err "|Expected FillEvent")
               fn (checked dispatch!)
-                hint-fn $ Fn app.schema/FillEvent
+                fn-type $ Fn app.schema/FillEvent
                   Fn DispatchOp (-> Unit) (:features :io :state)
                   -> Unit
                   :features :io :state
@@ -1689,11 +1708,11 @@
                 changes $ ref $ assert-type ([]) (List DispatchOp)
                 submissions $ ref $ assert-type ([]) (List String)
                 dispatch! $ fn (op)
-                  hint-fn $ Fn DispatchOp (-> Unit) (:features :io :state)
+                  fn-type $ Fn DispatchOp (-> Unit) (:features :io :state)
                   swap! changes append op
                   , &unit
                 submit! $ fn (text search? think? _dispatch!)
-                  hint-fn $ Fn String Bool Bool
+                  fn-type $ Fn String Bool Bool
                     Fn DispatchOp $ -> Unit
                     -> Unit
                   assert= true search?
@@ -1758,6 +1777,28 @@
                 , store
           :examples $ []
           :schema $ quote $ Fn Store ChatState (-> Store)
+        'set-archive-change-listener! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn set-archive-change-listener! (f) (reset! *on-archive-change! f) &unit
+          :examples $ []
+          :schema $ quote $ Fn
+            Fn (-> Unit) (:features :io :js-ffi :state)
+            -> Unit
+            :features :state
+        'set-archived-sessions! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn set-archived-sessions! (v) (reset! *archived-sessions v)
+            (deref *on-archive-change!)
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn
+            JsNullish $ List ChatSession
+            -> Unit
+            :features :io :js-ffi :state
+        'set-viewing-archive-session! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn set-viewing-archive-session! (v) (reset! *viewing-archive-session v)
+            (deref *on-archive-change!)
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn (JsNullish ChatSession) (-> Unit) (:features :io :js-ffi :state)
         'stream-text $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn stream-text (value)
             match (try-decode-map-as value String)
@@ -1772,7 +1813,7 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |ignores-non-string)
               :code $ quote $ is
-                = | $ stream-text nil
+                = | $ stream-text None
               :tags $ #{} :regression :unit
         'style-a-toggler $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-a-toggler
@@ -2142,10 +2183,10 @@
               .fold
                 assert-type (last messages) (Option ChatMessage)
                 fn ()
-                  hint-fn $ {} $ :return (:: 'List 'app.schema/ChatMessage)
+                  fn-type $ {} $ :return (:: 'List 'app.schema/ChatMessage)
                   conj messages $ ChatMessage :role :assistant :content content :thinking thinking
                 fn (last-msg)
-                  hint-fn $ Fn ChatMessage $ -> (List ChatMessage)
+                  fn-type $ Fn ChatMessage $ -> (List ChatMessage)
                   if
                     = :assistant $ :role last-msg
                     assoc messages (dec size)
@@ -2251,7 +2292,7 @@
                   let
                       listener $ js-cast on-disconnect 'ChromeDisconnectEventHost
                     listener .add-listener! $ fn (_port)
-                      hint-fn $ Fn ChromePortHost $ -> Unit
+                      fn-type $ Fn ChromePortHost $ -> Unit
                       println |Worker-disconnected-retrying
                       js/setTimeout connect-to-worker! 500
                       , &unit
@@ -2265,9 +2306,10 @@
               (app.schema/DispatchOp action)
                 typed/record-op updater @*reel action (generate-id!) (ffi/now-ms)
               (reel.typed/Control control) (typed/apply-control updater @*reel control)
+            render-app!
             , &unit
           :examples $ []
-          :schema $ quote $ Fn schema/ResolvedOp (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn schema/ResolvedOp (-> Unit) (:features :io :js-ffi :state)
         'extension-action $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn extension-action (message)
             js-nullish->option $ .-action message
@@ -2303,7 +2345,7 @@
         'listen-extension! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn listen-extension! ()
             js/chrome.runtime.onMessage.addListener $ fn (raw-message sender respond!)
-              hint-fn $ Fn JsObject JsObject JsObject (-> Unit) (:features :io :js-ffi :state)
+              fn-type $ Fn JsObject JsObject JsObject (-> Unit) (:features :io :js-ffi :state)
               let
                   message $ unsafe-coerce raw-message ExtensionMessageHost
                   action $ .unwrap-or (extension-action message) |
@@ -2353,26 +2395,24 @@
               println "|Running mode:" $ if config/dev? |dev |release
               if config/dev? $ calcit.js/load-console-formatter!
               render-app!
-              add-watch! *reel :changes $ fn (reel prev) (render-app!)
-              add-watch! *archived-sessions :changes $ fn (s prev) (render-app!)
-              add-watch! *viewing-archive-session :changes $ fn (s prev) (render-app!)
+              set-archive-change-listener! render-app!
               listen-devtools! |k on-control!
               js/window.addEventListener |dblclick $ fn (event)
-                hint-fn $ Fn JsObject (-> Unit) (:features :js-ffi)
+                fn-type $ Fn JsObject (-> Unit) (:features :js-ffi)
                 .prevent-default! $ js-cast event 'js-ffi.browser/EventHost
               js/window.addEventListener |wheel
                 fn (event)
-                  hint-fn $ Fn JsObject (-> Unit) (:features :js-ffi)
+                  fn-type $ Fn JsObject (-> Unit) (:features :js-ffi)
                   when
                     contract/expect-bool |ctrlKey $ js/Boolean $ contract/object-field |wheel-event event |ctrlKey
                     .prevent-default! $ js-cast event 'js-ffi.browser/EventHost
                 js-object $ :passive false
               hydrate-storage-later! $ fn ()
                 js/window.addEventListener |beforeunload $ fn (event)
-                  hint-fn $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                  fn-type $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
                   persist-storage!
                 js/window.addEventListener |visibilitychange $ fn (event)
-                  hint-fn $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                  fn-type $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
                   let
                       document $ js-cast js/document 'app.main/DocumentHost
                       visibility-state $ .unwrap-or
@@ -2400,7 +2440,7 @@
         'on-control! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-control! (control) (dispatch! control)
           :examples $ []
-          :schema $ quote $ Fn typed/Control (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :js-ffi :state)
         'persist-storage! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn persist-storage! ()
             println "|Saved at" $ :iso $ ffi/date-now-snapshot
@@ -2415,11 +2455,9 @@
           :code $ quote $ defn reload! ()
             if
               not $ contract/expect-bool |build-errors $ js/Boolean build-errors
-              do (remove-watch! *reel :changes) (remove-watch! *archived-sessions :changes) (remove-watch! *viewing-archive-session :changes) (clear-cache!)
-                add-watch! *reel :changes $ fn (reel prev) (render-app!)
-                add-watch! *archived-sessions :changes $ fn (s prev) (render-app!)
-                add-watch! *viewing-archive-session :changes $ fn (s prev) (render-app!)
+              do (clear-cache!) (set-archive-change-listener! render-app!)
                 reset! *reel $ typed/refresh updater @*reel schema/store
+                render-app!
                 (js-cast hud! (Fn String String (-> Unit)))
                   , |ok~ |Ok
               (js-cast hud! (Fn String JsObject (-> Unit)))
@@ -2435,7 +2473,7 @@
               render-with! (mount-target)
                 fn () $ comp-container @*reel $ fn (op) (on-control! op)
                 fn (event)
-                  hint-fn $ Fn *dispatch-op $ -> Unit
+                  fn-type $ Fn *dispatch-op $ -> Unit
                   dispatch! event
               println "|Rendered in"
                 - (ffi/now-ms) t_start
@@ -2462,7 +2500,7 @@
         :code $ quote $ ns app.main
           :require
             respo.core :refer $ render-with! clear-cache!
-            app.comp.container :refer $ comp-container submit-message! *archived-sessions *viewing-archive-session
+            app.comp.container :refer $ comp-container *archived-sessions *viewing-archive-session set-archive-change-listener!
             app.updater :refer $ updater
             app.schema :as schema
             reel.util :refer $ listen-devtools!
@@ -2548,7 +2586,7 @@
           :code $ quote $ defn encode-store (store)
             let
                 encode-msg $ fn (msg)
-                  hint-fn $ Fn ChatMessage $ -> EdnValue
+                  fn-type $ Fn ChatMessage $ -> EdnValue
                   EdnValue :map $ {}
                       EdnValue :tag |content
                       EdnValue :string $ :content msg
@@ -2557,7 +2595,7 @@
                     (EdnValue :tag |thinking)
                       EdnValue :string $ :thinking msg
                 encode-session $ fn (session)
-                  hint-fn $ Fn ChatSession $ -> EdnValue
+                  fn-type $ Fn ChatSession $ -> EdnValue
                   EdnValue :map $ {}
                       EdnValue :tag |id
                       EdnValue :string $ :id session
@@ -2606,7 +2644,7 @@
               assert= store $ normalize-store-edn empty-edn
         'normalize-chat-message $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-chat-message (raw)
-            hint-fn $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi) (:open :decode)
+            fn-type $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi) (:open :decode)
             let
                 data $ match (try-struct->map raw)
                   (:some m) m
@@ -2621,7 +2659,7 @@
           :schema $ quote $ Fn T (-> ChatMessage) (:generics T) (:features :js-ffi) (:open :decode)
         'normalize-chat-session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-chat-session (raw)
-            hint-fn $ Fn T (-> ChatSession) (:generics T) (:features :js-ffi) (:open :decode)
+            fn-type $ Fn T (-> ChatSession) (:generics T) (:features :js-ffi) (:open :decode)
             let
                 data $ match (try-struct->map raw)
                   (:some m) m
@@ -2655,7 +2693,7 @@
             :tags $ #{} :regression :unit
         'normalize-store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-store (raw)
-            hint-fn $ Fn T (-> Store) (:generics T) (:features :js-ffi) (:open :decode)
+            fn-type $ Fn T (-> Store) (:generics T) (:features :js-ffi) (:open :decode)
             let
                 data $ match (try-struct->map raw)
                   (:some m) m
@@ -2708,8 +2746,8 @@
                       :model :gemini
                       :preview |hello
                       :is-history? true
-                    :current-session-id nil
-                    :model nil
+                    :current-session-id None
+                    :model None
                     :archived-count 0
                   normalized $ assert-type (normalize-store legacy) Store
                   sessions $ assert-type (:sessions normalized) (List ChatSession)
@@ -2744,7 +2782,7 @@
           :code $ quote $ defn normalize-store-edn (value)
             let
                 str-field $ fn (m key)
-                  hint-fn $ Fn (Map EdnValue EdnValue) String $ -> String
+                  fn-type $ Fn (Map EdnValue EdnValue) String $ -> String
                   match
                     get m $ EdnValue :tag key
                     (:some v)
@@ -2753,7 +2791,7 @@
                         _ |
                     (:none) |
                 num-field $ fn (m key)
-                  hint-fn $ Fn (Map EdnValue EdnValue) String $ -> Number
+                  fn-type $ Fn (Map EdnValue EdnValue) String $ -> Number
                   match
                     get m $ EdnValue :tag key
                     (:some v)
@@ -2762,7 +2800,7 @@
                         _ 0
                     (:none) 0
                 bool-field $ fn (m key default-v)
-                  hint-fn $ Fn (Map EdnValue EdnValue) String Bool $ -> Bool
+                  fn-type $ Fn (Map EdnValue EdnValue) String Bool $ -> Bool
                   match
                     get m $ EdnValue :tag key
                     (:some v)
@@ -2771,7 +2809,7 @@
                         _ default-v
                     (:none) default-v
                 tag-field $ fn (m key default-v)
-                  hint-fn $ Fn (Map EdnValue EdnValue) String Tag $ -> Tag
+                  fn-type $ Fn (Map EdnValue EdnValue) String Tag $ -> Tag
                   match
                     get m $ EdnValue :tag key
                     (:some v)
@@ -2780,13 +2818,13 @@
                         _ default-v
                     (:none) default-v
                 decode-msg $ fn (item)
-                  hint-fn $ Fn EdnValue $ -> ChatMessage
+                  fn-type $ Fn EdnValue $ -> ChatMessage
                   match item
                     (:map m)
                       ChatMessage :content (str-field m |content) :role (tag-field m |role :user) :thinking $ str-field m |thinking
                     _ $ raise "|Expected chat message map"
                 decode-session $ fn (item)
-                  hint-fn $ Fn EdnValue $ -> ChatSession
+                  fn-type $ Fn EdnValue $ -> ChatSession
                   match item
                     (:map m)
                       let
@@ -2866,23 +2904,19 @@
               match op
                 (:states cursor s)
                   assoc store :states $ decode-map-as
-                    assoc-in (:states store)
-                      concat cursor $ [] :data
-                      , s
+                    update-state-tree (:states store) cursor s
                     Map respo.schema/CoordKey app.schema/AppStateValue
                 (:widget-state cursor s)
                   assoc store :states $ decode-map-as
-                    assoc-in (:states store)
-                      concat cursor $ [] :data
-                      , s
+                    update-state-tree (:states store) cursor s
                     Map respo.schema/CoordKey app.schema/AppStateValue
                 (:states-merge cursor s changes)
                   let
                       path $ concat cursor $ [] :data
                       base $ match
-                        get-in (:states store) path
-                        (:ok v) (app.comp.container/normalize-chat-state v)
-                        (:err _) s
+                        get-state-at (:states store) path
+                        (:some v) (app.comp.container/normalize-chat-state v)
+                        (:none) s
                       next-chat $ ChatState :answer
                         match (get changes :answer)
                           (:none) (:answer base)
@@ -2911,7 +2945,7 @@
                                   (:none) (:thinking base)
                                   (:some value) (decode-map-as value 'String)
                     assoc store :states $ decode-map-as
-                      assoc-in (:states store) path next-chat
+                      update-state-tree (:states store) cursor next-chat
                       Map respo.schema/CoordKey app.schema/AppStateValue
                 (:hydrate-storage data) data
                 (:change-model)
@@ -2926,17 +2960,15 @@
                   let
                       typed-session session
                       store1 $ assoc store :states $ decode-map-as
-                        assoc-in (:states store)
-                          concat cursor $ [] :data
-                          -> state
-                            assoc :messages $ :messages typed-session
-                            assoc :done? true
+                        update-state-tree (:states store) cursor $ -> state
+                          assoc :messages $ :messages typed-session
+                          assoc :done? true
                         Map respo.schema/CoordKey app.schema/AppStateValue
                     assoc store1 :current-session-id $ Some $ :id typed-session
                 (:remove-session id)
                   assoc store :sessions $ filter (:sessions store)
                     fn (s)
-                      hint-fn $ Fn ChatSession $ -> Bool
+                      fn-type $ Fn ChatSession $ -> Bool
                       not $ = (:id s) id
                 (:archive-sessions new-count)
                   -> store
@@ -2964,20 +2996,18 @@
                   app.schema/DispatchOp :states-merge cursor stale $ {} $ :thinking |thought
                   , |synthetic 1
                 restored $ app.comp.container/normalize-chat-state $ match
-                  get-in (:states changed)
+                  get-state-at (:states changed)
                     concat cursor $ [] :data
-                  (:ok value) value
-                  (:err error)
-                    raise $ str |Expected-test-state: error
+                  (:some value) value
+                  (:none) (raise |Expected-test-state)
                 updated-again $ updater changed
                   app.schema/DispatchOp :states-merge cursor stale $ {} $ :answer |after-restore
                   , |synthetic 3
                 restored-again $ app.comp.container/normalize-chat-state $ match
-                  get-in (:states updated-again)
+                  get-state-at (:states updated-again)
                     concat cursor $ [] :data
-                  (:ok value) value
-                  (:err error)
-                    raise $ str |Expected-test-state: error
+                  (:some value) value
+                  (:none) (raise |Expected-test-state)
               assert= |latest $ :answer restored
               assert= |thought $ :thinking restored
               assert= (:messages latest) (:messages restored)
@@ -2994,3 +3024,4 @@
           :require
             app.comp.container :refer $ save-current-session generate-session-id
             app.schema :refer $ Store ChatState ChatSession
+            respo.cursor :refer $ update-state-tree get-state-at
