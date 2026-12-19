@@ -704,7 +704,7 @@
                                       js-cast db_get $ Fn String $ -> JsObject
                                       , archive-key
                                   if
-                                    js-nullish? $ unsafe-coerce host-value $ JsNullish JsObject
+                                    not $ js-present-dynamic? host-value
                                     , | $ contract/expect-string "|Archive storage value" host-value
                               if (blank? raw) (js/alert "|No archives found!")
                                 let
@@ -1309,7 +1309,7 @@
                                         js-cast db_get $ Fn String $ -> JsObject
                                         , archive-key
                                     if
-                                      js-nullish? $ unsafe-coerce host-value $ JsNullish JsObject
+                                      not $ js-present-dynamic? host-value
                                       , | $ contract/expect-string "|Archive storage value" host-value
                                   old-archives $ if (blank? raw) (take sessions 0)
                                     match

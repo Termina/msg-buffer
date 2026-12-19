@@ -4,17 +4,14 @@
     "app.comp.container/stream-text": "partial"
   },
   "weak": {
-    "app.comp.container/*archived-sessions": {
-      "code-nil/unresolved": 1
-    },
-    "app.comp.container/*viewing-archive-session": {
-      "code-nil/unresolved": 1
-    },
-    "app.comp.container/comp-container": {
-      "code-nil/unresolved": 3
-    },
     "app.comp.container/js-present-dynamic?": {
       "schema-dynamic/intentional-js-ffi": 1
+    },
+    "app.comp.container/null-archive-session": {
+      "code-nil/intentional-js-ffi": 1
+    },
+    "app.comp.container/null-archived-sessions": {
+      "code-nil/intentional-js-ffi": 1
     },
     "app.comp.container/stream-text": {
       "schema-dynamic/js-ffi-non-host": 1
